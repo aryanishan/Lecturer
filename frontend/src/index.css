@@ -1279,6 +1279,25 @@ ul, ol { list-style: none; }
   box-shadow: 2px 2px 0px #000000;
   font-weight: 700;
 }
+.player-lecture-title {
+  flex: 1;
+  min-width: 0;
+}
+.player-lecture-duration {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #555555;
+  margin-left: auto;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+[data-theme="dark"] .player-lecture-duration {
+  color: var(--dark-muted);
+}
+[data-theme="dark"] .player-lecture.is-active .player-lecture-duration {
+  color: #000000;
+}
 
 .player-main {
   flex: 1;
@@ -2993,4 +3012,1038 @@ ul, ol { list-style: none; }
   .progress-overview { grid-template-columns: 1fr; }
   .progress-stat-card:first-child { grid-column: auto; }
   .public-actions .public-login { display: none; }
+}
+
+
+/* ═══════════════════════════════════════════
+   PROFILE VIEW & PLAYLIST STATS PAGE
+   ═══════════════════════════════════════════ */
+.btn-compact {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 0.7rem;
+}
+
+.profile-view {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.profile-hero-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px;
+  background: var(--bg-card);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-brutal);
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.profile-avatar-lg {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
+  display: grid;
+  place-items: center;
+  background: var(--neo-yellow);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-brutal-sm);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 900;
+  color: #000000;
+}
+
+.profile-identity-copy {
+  min-width: 0;
+}
+
+.profile-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.profile-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #000000;
+}
+.profile-tag.tag-yellow { background: var(--neo-yellow); }
+.profile-tag.tag-green { background: var(--neo-green); }
+
+.profile-identity-copy h1 {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 900;
+  line-height: 1.1;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.profile-email {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #555555;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.profile-last-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: #444444;
+}
+
+.profile-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.profile-metrics-grid,
+.stats-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+}
+
+.profile-metric-card,
+.stats-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: var(--bg-card);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-brutal-sm);
+}
+
+.profile-metric-card.accent-pink,
+.stats-summary-card.accent-pink { border-top: 5px solid var(--neo-pink); }
+.profile-metric-card.accent-green,
+.stats-summary-card.accent-green { border-top: 5px solid var(--neo-green); }
+.profile-metric-card.accent-yellow,
+.stats-summary-card.accent-yellow { border-top: 5px solid var(--neo-yellow); }
+.profile-metric-card.accent-blue,
+.stats-summary-card.accent-blue { border-top: 5px solid var(--neo-blue); }
+.profile-metric-card.accent-purple,
+.stats-summary-card.accent-purple { border-top: 5px solid var(--neo-purple); }
+
+.metric-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #555555;
+}
+
+.metric-value {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.metric-value small {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #666666;
+}
+
+.metric-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: #666666;
+}
+
+.profile-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.profile-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: var(--border-thin);
+  box-shadow: var(--shadow-brutal-sm);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.profile-tab-btn:hover {
+  transform: translate(-1px, -1px);
+  background: var(--neo-yellow-light);
+}
+
+.profile-tab-btn.is-active {
+  background: var(--neo-yellow);
+  color: #000000;
+  box-shadow: var(--shadow-brutal);
+}
+
+.profile-course-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 18px;
+}
+
+.profile-course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  background: var(--bg-card);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-brutal);
+}
+
+.profile-course-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.profile-course-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.course-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--neo-purple);
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #000000;
+}
+.course-pill.pill-muted { background: #eceae2; }
+.course-pill.pill-fav { background: var(--neo-pink-light); }
+
+.profile-course-pct {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.profile-course-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.profile-course-channel {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: #555555;
+}
+
+.profile-course-bar {
+  margin: 2px 0;
+}
+
+.profile-course-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border: var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+}
+
+.profile-course-stats-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.profile-course-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.profile-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.profile-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  padding: 9px 12px;
+  background: var(--bg-card);
+  border: var(--border-thin);
+  box-shadow: var(--shadow-brutal-sm);
+}
+
+.profile-search-box input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 0.85rem;
+}
+
+.profile-status-pills,
+.stats-mini-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-pill-btn {
+  padding: 6px 11px;
+  background: var(--bg-card);
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+
+.filter-pill-btn.is-active {
+  background: var(--neo-yellow);
+  color: #000000;
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.profile-lecture-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-lecture-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  background: var(--bg-card);
+  border: var(--border-thin);
+  box-shadow: var(--shadow-brutal-sm);
+}
+
+.profile-lecture-main {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.profile-lecture-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.lecture-playlist-name {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #555555;
+}
+
+.lecture-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #000000;
+}
+.lecture-status-badge.status-completed { background: var(--neo-green); }
+.lecture-status-badge.status-in-progress { background: var(--neo-yellow); }
+.lecture-status-badge.status-not-started { background: #eceae2; }
+
+.profile-lecture-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.profile-lecture-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #444444;
+}
+
+.profile-lecture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Study Timeline ── */
+.timeline-days-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.timeline-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timeline-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: var(--neo-yellow);
+  border: var(--border-thin);
+  box-shadow: var(--shadow-brutal-sm);
+  color: #000000;
+}
+
+.timeline-day-header h3 {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.timeline-day-header span {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.timeline-day-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timeline-session-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: var(--border-thin);
+  box-shadow: var(--shadow-brutal-sm);
+}
+
+.timeline-session-time {
+  min-width: 110px;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.timeline-session-time span {
+  font-size: 0.68rem;
+  color: #666666;
+}
+
+.timeline-session-body {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.timeline-session-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.timeline-playlist-pill {
+  padding: 2px 8px;
+  background: var(--neo-purple-light);
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #000000;
+}
+
+.timeline-duration-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--neo-green);
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #000000;
+}
+
+.timeline-session-body h4 {
+  font-size: 0.94rem;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
+.timeline-session-body p {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #555555;
+}
+
+/* ── Dedicated Playlist Stats Page ── */
+.stats-page {
+  min-height: 100dvh;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+}
+
+.stats-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 24px;
+  background: var(--bg-topbar);
+  border-bottom: var(--border-thick);
+}
+
+.stats-topbar-left,
+.stats-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stats-empty-wrap {
+  max-width: 560px;
+  margin: 60px auto;
+  padding: 0 16px;
+}
+
+.stats-container {
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  padding: 24px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.stats-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  background: var(--bg-card);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-brutal);
+}
+
+.stats-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stats-hero-card h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.5vw, 2rem);
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.stats-channel {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: #555555;
+}
+
+.stats-overall-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.stats-overall-bar-copy {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.stats-workbench {
+  display: grid;
+  grid-template-columns: minmax(290px, 390px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.stats-lectures-panel,
+.stats-detail-panel,
+.stats-playlist-timeline {
+  background: var(--bg-card);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-brutal);
+  padding: 18px;
+}
+
+.stats-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: var(--border-thin);
+  margin-bottom: 12px;
+}
+
+.stats-panel-head h2 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.stats-lecture-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 680px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.stats-list-empty {
+  padding: 20px 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: #666666;
+}
+
+.stats-lecture-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 11px 12px;
+  text-align: left;
+  background: var(--bg-canvas);
+  border: 1.5px solid #000000;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.stats-lecture-item:hover {
+  background: var(--neo-yellow-light);
+}
+
+.stats-lecture-item.is-selected {
+  background: var(--neo-yellow);
+  box-shadow: 3px 3px 0 #000000;
+  color: #000000;
+}
+
+.stats-lecture-item-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.stats-lecture-num {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  background: #000000;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+
+.stats-lecture-item-title {
+  flex: 1;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.stats-lecture-item-bar {
+  height: 6px;
+  width: 100%;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.stats-lecture-item-bar-fill {
+  height: 100%;
+  background: var(--neo-green);
+}
+
+.stats-lecture-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.stats-detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.stats-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.stats-detail-eyebrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.stats-detail-header h2 {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.stats-video-id {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #666666;
+  margin-top: 4px;
+}
+
+.stats-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stats-detail-progress-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: var(--bg-canvas);
+  border: var(--border-thin);
+}
+
+.lecture-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 12px;
+}
+
+.lecture-fact-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--bg-canvas);
+  border: var(--border-thin);
+}
+.lecture-fact-box.fact-green { background: var(--neo-green-light); }
+.lecture-fact-box.fact-pink { background: #ffe9eb; }
+.lecture-fact-box.fact-yellow { background: var(--neo-yellow-light); }
+
+.lecture-fact-box > span {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #555555;
+}
+
+.lecture-fact-box > strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.lecture-fact-box > small {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #555555;
+}
+
+.lecture-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.lecture-subhead h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.lecture-sessions-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  background: var(--bg-canvas);
+  border: var(--border-subtle);
+  font-size: 0.84rem;
+}
+
+.lecture-sessions-empty p {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: #555555;
+  margin-top: 3px;
+}
+
+.lecture-sessions-table-wrap {
+  overflow-x: auto;
+  border: var(--border-thin);
+}
+
+.lecture-sessions-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.lecture-sessions-table th,
+.lecture-sessions-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid #000000;
+}
+
+.lecture-sessions-table th {
+  background: var(--neo-yellow);
+  color: #000000;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+}
+
+.lecture-sessions-table td small {
+  display: block;
+  font-size: 0.66rem;
+  color: #666666;
+}
+
+.lecture-notes-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.note-saved-badge {
+  padding: 3px 8px;
+  background: var(--neo-green);
+  border: 1.5px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #000000;
+}
+
+.stats-timeline-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.stats-timeline-header h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+/* ── Dark Mode Overrides for Profile & Stats ── */
+[data-theme="dark"] .stats-page {
+  background: var(--bg-canvas);
+  color: var(--dark-text);
+}
+
+[data-theme="dark"] .stats-topbar {
+  background: var(--bg-topbar);
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .profile-hero-card,
+[data-theme="dark"] .profile-metric-card,
+[data-theme="dark"] .stats-summary-card,
+[data-theme="dark"] .profile-tab-btn,
+[data-theme="dark"] .profile-course-card,
+[data-theme="dark"] .profile-search-box,
+[data-theme="dark"] .filter-pill-btn,
+[data-theme="dark"] .profile-lecture-row,
+[data-theme="dark"] .timeline-session-card,
+[data-theme="dark"] .stats-hero-card,
+[data-theme="dark"] .stats-lectures-panel,
+[data-theme="dark"] .stats-detail-panel,
+[data-theme="dark"] .stats-playlist-timeline {
+  background: var(--bg-card);
+  color: var(--dark-text);
+  border-color: var(--dark-border);
+  box-shadow: var(--shadow-brutal-sm);
+}
+
+[data-theme="dark"] .profile-tab-btn.is-active,
+[data-theme="dark"] .filter-pill-btn.is-active,
+[data-theme="dark"] .stats-lecture-item.is-selected {
+  background: var(--neo-yellow);
+  color: #000000;
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .profile-course-stats-row,
+[data-theme="dark"] .stats-lecture-item,
+[data-theme="dark"] .stats-detail-progress-box,
+[data-theme="dark"] .lecture-fact-box,
+[data-theme="dark"] .lecture-sessions-empty {
+  background: var(--bg-input);
+  border-color: var(--dark-border);
+  color: var(--dark-text);
+}
+
+[data-theme="dark"] .stats-lecture-item.is-selected {
+  background: var(--neo-yellow);
+  color: #000000;
+}
+
+[data-theme="dark"] .lecture-fact-box.fact-green { background: #183a37; }
+[data-theme="dark"] .lecture-fact-box.fact-pink { background: #3b2128; }
+[data-theme="dark"] .lecture-fact-box.fact-yellow { background: #3d371c; }
+
+[data-theme="dark"] .profile-email,
+[data-theme="dark"] .profile-last-active,
+[data-theme="dark"] .metric-label,
+[data-theme="dark"] .metric-value small,
+[data-theme="dark"] .metric-sub,
+[data-theme="dark"] .profile-course-channel,
+[data-theme="dark"] .lecture-playlist-name,
+[data-theme="dark"] .profile-lecture-numbers,
+[data-theme="dark"] .timeline-session-time span,
+[data-theme="dark"] .timeline-session-body p,
+[data-theme="dark"] .stats-channel,
+[data-theme="dark"] .stats-video-id,
+[data-theme="dark"] .lecture-fact-box > span,
+[data-theme="dark"] .lecture-fact-box > small,
+[data-theme="dark"] .lecture-sessions-empty p,
+[data-theme="dark"] .lecture-sessions-table td small {
+  color: var(--dark-muted);
+}
+
+[data-theme="dark"] .lecture-sessions-table-wrap,
+[data-theme="dark"] .lecture-sessions-table th,
+[data-theme="dark"] .lecture-sessions-table td,
+[data-theme="dark"] .stats-panel-head {
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .course-pill.pill-muted,
+[data-theme="dark"] .lecture-status-badge.status-not-started {
+  background: #2c3242;
+  color: var(--dark-text);
+  border-color: var(--dark-border);
+}
+
+@media (max-width: 960px) {
+  .stats-workbench {
+    grid-template-columns: 1fr;
+  }
+  .stats-lecture-items {
+    max-height: 320px;
+  }
+}
+
+@media (max-width: 600px) {
+  .profile-hero-card,
+  .stats-hero-card,
+  .stats-lectures-panel,
+  .stats-detail-panel,
+  .stats-playlist-timeline {
+    padding: 15px;
+  }
+  .stats-topbar {
+    padding: 10px 14px;
+  }
+  .stats-topbar .topbar-logo {
+    display: none;
+  }
+  .profile-course-list {
+    grid-template-columns: 1fr;
+  }
+  .stats-container {
+    padding: 16px 12px 40px;
+  }
 }
