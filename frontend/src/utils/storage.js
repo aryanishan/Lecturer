@@ -24,9 +24,14 @@ function normalizePlaylist(data) {
   };
 }
 let saveQueue = Promise.resolve();
+let lastSyncAt = 0;
 function syncAccountData() {
   if (!getAuthToken()) return;
+  lastSyncAt = Date.now();
   saveQueue = saveQueue.catch(() => {}).then(() => saveAccountData(getLocalData()));
+}
+export function flushAccountSync() {
+  syncAccountData();
 }
 
 export function getCurrentPlaylist() { return normalizePlaylist(readJson(CURRENT_PLAYLIST_KEY, null)); }
@@ -94,32 +99,321 @@ export function countAllNotes() {
   return Object.values(all).reduce((sum, playlist) => sum + Object.keys(playlist).length, 0);
 }
 
-/* ─── Per-video watch progress ─── */
-export function getVideoProgress(videoId) {
-  const allProgress = readJson(VIDEO_PROGRESS_KEY, {});
-  const progress = allProgress?.[videoId];
+/* ─── Per-video watch progress & study history ─── */
+const SESSION_COALESCE_MS = 5 * 60 * 1000;
+const MAX_SESSIONS_PER_VIDEO = 50;
+const PERIODIC_SYNC_INTERVAL_MS = 15 * 1000;
+
+function isSameLocalDay(aMs, bMs) {
+  const a = new Date(aMs);
+  const b = new Date(bMs);
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function normalizeSession(session) {
+  if (!session || typeof session !== "object") return null;
+  const startedAt = Number(session.startedAt);
+  const endedAt = Number(session.endedAt);
+  if (!Number.isFinite(startedAt) || startedAt <= 0) return null;
   return {
-    watchedSeconds: Number.isFinite(progress?.watchedSeconds)
-      ? Math.max(0, progress.watchedSeconds)
-      : 0,
-    duration: Number.isFinite(progress?.duration)
-      ? Math.max(0, progress.duration)
-      : 0,
+    id: String(session.id || startedAt),
+    playlistId: session.playlistId ? String(session.playlistId) : null,
+    startedAt,
+    endedAt: Number.isFinite(endedAt) && endedAt >= startedAt ? endedAt : startedAt,
+    watchedFrom: Number.isFinite(session.watchedFrom) ? Math.max(0, session.watchedFrom) : 0,
+    watchedTo: Number.isFinite(session.watchedTo) ? Math.max(0, session.watchedTo) : 0,
+    secondsSpent: Number.isFinite(session.secondsSpent) ? Math.max(0, session.secondsSpent) : 0,
   };
 }
 
-export function setVideoProgress(videoId, watchedSeconds, duration, { replace = false } = {}) {
-  if (!videoId) return { watchedSeconds: 0, duration: 0 };
+export function normalizeVideoProgress(progress) {
+  const watchedSeconds = Number.isFinite(progress?.watchedSeconds)
+    ? Math.max(0, progress.watchedSeconds)
+    : 0;
+  const duration = Number.isFinite(progress?.duration)
+    ? Math.max(0, progress.duration)
+    : 0;
+  const lastPosition = Number.isFinite(progress?.lastPosition)
+    ? Math.max(0, progress.lastPosition)
+    : watchedSeconds;
+  const totalTimeSpent = Number.isFinite(progress?.totalTimeSpent)
+    ? Math.max(0, progress.totalTimeSpent)
+    : watchedSeconds;
+  const sessions = Array.isArray(progress?.sessions)
+    ? progress.sessions.map(normalizeSession).filter(Boolean)
+    : [];
+  const firstWatchedAt = Number.isFinite(progress?.firstWatchedAt)
+    ? progress.firstWatchedAt
+    : sessions[0]?.startedAt || null;
+  const lastWatchedAt = Number.isFinite(progress?.lastWatchedAt)
+    ? progress.lastWatchedAt
+    : sessions[sessions.length - 1]?.endedAt || null;
+  const completedAt = Number.isFinite(progress?.completedAt)
+    ? progress.completedAt
+    : null;
+
+  return {
+    watchedSeconds,
+    lastPosition,
+    duration,
+    totalTimeSpent,
+    firstWatchedAt,
+    lastWatchedAt,
+    completedAt,
+    sessions,
+  };
+}
+
+export function getAllVideoProgress() {
+  const raw = readJson(VIDEO_PROGRESS_KEY, {});
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).map(([videoId, progress]) => [videoId, normalizeVideoProgress(progress)]),
+  );
+}
+
+export function getVideoProgress(videoId) {
   const allProgress = readJson(VIDEO_PROGRESS_KEY, {});
-  const previous = getVideoProgress(videoId);
-  const safeDuration = Number.isFinite(duration) ? Math.max(0, duration) : previous.duration;
+  return normalizeVideoProgress(allProgress?.[videoId]);
+}
+
+export function setVideoProgress(
+  videoId,
+  watchedSeconds,
+  duration,
+  { replace = false, markComplete = false, markIncomplete = false, flush = false } = {},
+) {
+  if (!videoId) return normalizeVideoProgress(null);
+  const allProgress = readJson(VIDEO_PROGRESS_KEY, {});
+  const previous = normalizeVideoProgress(allProgress?.[videoId]);
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? Math.max(0, duration) : previous.duration;
   const safeSeconds = Number.isFinite(watchedSeconds) ? Math.max(0, watchedSeconds) : previous.watchedSeconds;
+  const now = Date.now();
   const next = {
-    watchedSeconds: Math.min(replace ? safeSeconds : Math.max(previous.watchedSeconds, safeSeconds), safeDuration || Infinity),
+    ...previous,
+    watchedSeconds: Math.min(
+      replace ? safeSeconds : Math.max(previous.watchedSeconds, safeSeconds),
+      safeDuration || Infinity,
+    ),
+    lastPosition: safeDuration > 0 ? Math.min(safeSeconds, safeDuration) : safeSeconds,
     duration: safeDuration,
+    completedAt: markComplete ? now : markIncomplete ? null : previous.completedAt,
+    lastWatchedAt: markComplete ? (previous.lastWatchedAt || now) : previous.lastWatchedAt,
   };
   writeJson(VIDEO_PROGRESS_KEY, { ...allProgress, [videoId]: next });
+  if (flush || markComplete || markIncomplete) syncAccountData();
   return next;
+}
+
+export function recordStudySessionTick(
+  videoId,
+  { playlistId = null, currentTime = 0, duration = 0, deltaSeconds = 0, isComplete = false, flush = false } = {},
+) {
+  if (!videoId) return normalizeVideoProgress(null);
+  const allProgress = readJson(VIDEO_PROGRESS_KEY, {});
+  const previous = normalizeVideoProgress(allProgress?.[videoId]);
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? Math.max(0, duration) : previous.duration;
+  const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : previous.lastPosition;
+  const clampedTime = safeDuration > 0 ? Math.min(safeTime, safeDuration) : safeTime;
+  const safeDelta = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? Math.min(deltaSeconds, 5) : 0;
+  const now = Date.now();
+
+  const nextSessions = [...previous.sessions];
+  if (safeDelta > 0) {
+    const lastSession = nextSessions[nextSessions.length - 1];
+    const canCoalesce =
+      lastSession &&
+      (lastSession.playlistId || null) === (playlistId || null) &&
+      now - lastSession.endedAt <= SESSION_COALESCE_MS &&
+      isSameLocalDay(lastSession.endedAt, now);
+
+    if (canCoalesce) {
+      nextSessions[nextSessions.length - 1] = {
+        ...lastSession,
+        endedAt: now,
+        watchedTo: clampedTime,
+        secondsSpent: lastSession.secondsSpent + safeDelta,
+      };
+    } else {
+      nextSessions.push({
+        id: `${now}-${Math.random().toString(36).slice(2, 6)}`,
+        playlistId: playlistId || null,
+        startedAt: Math.max(0, now - Math.round(safeDelta * 1000)),
+        endedAt: now,
+        watchedFrom: Math.max(0, clampedTime - safeDelta),
+        watchedTo: clampedTime,
+        secondsSpent: safeDelta,
+      });
+    }
+  }
+
+  const trimmedSessions =
+    nextSessions.length > MAX_SESSIONS_PER_VIDEO
+      ? nextSessions.slice(nextSessions.length - MAX_SESSIONS_PER_VIDEO)
+      : nextSessions;
+
+  const next = {
+    ...previous,
+    watchedSeconds: isComplete && safeDuration > 0
+      ? safeDuration
+      : Math.min(Math.max(previous.watchedSeconds, clampedTime), safeDuration || Infinity),
+    lastPosition: clampedTime,
+    duration: safeDuration,
+    totalTimeSpent: previous.totalTimeSpent + safeDelta,
+    firstWatchedAt: safeDelta > 0 ? (previous.firstWatchedAt || now) : previous.firstWatchedAt,
+    lastWatchedAt: safeDelta > 0 ? now : previous.lastWatchedAt,
+    sessions: trimmedSessions,
+  };
+
+  writeJson(VIDEO_PROGRESS_KEY, { ...allProgress, [videoId]: next });
+  if (flush || (safeDelta > 0 && now - lastSyncAt >= PERIODIC_SYNC_INTERVAL_MS)) {
+    syncAccountData();
+  }
+  return next;
+}
+
+export function getPlaylistStudyStats(
+  playlist,
+  { completedData, allProgress, notesMap, cachedDurations } = {},
+) {
+  if (!playlist) return null;
+  const resolvedCompletedData = completedData || getCompletedDataSafe();
+  const resolvedProgress = allProgress || getAllVideoProgress();
+  const resolvedNotes = notesMap || getNotesForPlaylist(playlist.playlistId);
+  const resolvedDurations = cachedDurations || {};
+  const completedIndices = new Set(resolvedCompletedData[playlist.playlistId] || []);
+
+  let totalDurationSeconds = 0;
+  let watchedDurationSeconds = 0;
+  let totalTimeSpentSeconds = 0;
+  let completedCount = 0;
+  let inProgressCount = 0;
+  let notStartedCount = 0;
+  let knownDurationCount = 0;
+  let firstStudiedAt = null;
+  let lastStudiedAt = null;
+  const activeDayKeys = new Set();
+  const allSessions = [];
+
+  const lectures = (playlist.videos || []).map((video, index) => {
+    const progress = normalizeVideoProgress(resolvedProgress[video.videoId]);
+    const duration = progress.duration > 0
+      ? progress.duration
+      : Number(resolvedDurations[video.videoId]) > 0
+        ? Number(resolvedDurations[video.videoId])
+        : 0;
+    const isDone = completedIndices.has(index);
+    const watchedSeconds = isDone && duration > 0
+      ? duration
+      : duration > 0
+        ? Math.min(progress.watchedSeconds, duration)
+        : progress.watchedSeconds;
+    const remainingSeconds = isDone
+      ? 0
+      : duration > 0
+        ? Math.max(0, duration - watchedSeconds)
+        : 0;
+    const percent = isDone
+      ? 100
+      : duration > 0
+        ? Math.min(100, Math.round((watchedSeconds / duration) * 100))
+        : 0;
+    const status = isDone
+      ? "completed"
+      : watchedSeconds > 0 || progress.totalTimeSpent > 0 || progress.sessions.length > 0
+        ? "in-progress"
+        : "not-started";
+
+    if (status === "completed") completedCount += 1;
+    else if (status === "in-progress") inProgressCount += 1;
+    else notStartedCount += 1;
+
+    if (duration > 0) {
+      knownDurationCount += 1;
+      totalDurationSeconds += duration;
+      watchedDurationSeconds += Math.min(watchedSeconds, duration);
+    } else {
+      watchedDurationSeconds += watchedSeconds;
+    }
+
+    const effectiveTimeSpent = Math.max(progress.totalTimeSpent, watchedSeconds);
+    totalTimeSpentSeconds += effectiveTimeSpent;
+
+    if (progress.firstWatchedAt && (!firstStudiedAt || progress.firstWatchedAt < firstStudiedAt)) {
+      firstStudiedAt = progress.firstWatchedAt;
+    }
+    const latestActivity = progress.lastWatchedAt || progress.completedAt;
+    if (latestActivity && (!lastStudiedAt || latestActivity > lastStudiedAt)) {
+      lastStudiedAt = latestActivity;
+    }
+
+    for (const session of progress.sessions) {
+      const d = new Date(session.startedAt);
+      activeDayKeys.add(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
+      allSessions.push({
+        ...session,
+        videoIndex: index,
+        videoId: video.videoId,
+        videoTitle: video.title,
+        videoDuration: duration,
+      });
+    }
+
+    return {
+      index,
+      videoId: video.videoId,
+      title: video.title,
+      status,
+      isDone,
+      watchedSeconds,
+      lastPosition: progress.lastPosition,
+      remainingSeconds,
+      duration,
+      percent,
+      totalTimeSpent: effectiveTimeSpent,
+      firstWatchedAt: progress.firstWatchedAt,
+      lastWatchedAt: progress.lastWatchedAt,
+      completedAt: progress.completedAt,
+      sessionCount: progress.sessions.length,
+      sessions: [...progress.sessions].sort((a, b) => b.startedAt - a.startedAt),
+      note: resolvedNotes[index] || "",
+    };
+  });
+
+  allSessions.sort((a, b) => b.startedAt - a.startedAt);
+  const totalLectures = lectures.length;
+  const completionPercent = totalLectures === 0 ? 0 : Math.round((completedCount / totalLectures) * 100);
+  const remainingDurationSeconds = Math.max(0, totalDurationSeconds - watchedDurationSeconds);
+  const durationPercent = totalDurationSeconds > 0
+    ? Math.min(100, Math.round((watchedDurationSeconds / totalDurationSeconds) * 100))
+    : completionPercent;
+  const notesCount = lectures.filter((lecture) => Boolean(lecture.note.trim())).length;
+
+  return {
+    playlist,
+    totalLectures,
+    completedCount,
+    inProgressCount,
+    notStartedCount,
+    completionPercent,
+    knownDurationCount,
+    totalDurationSeconds,
+    watchedDurationSeconds,
+    remainingDurationSeconds,
+    durationPercent,
+    totalTimeSpentSeconds,
+    firstStudiedAt,
+    lastStudiedAt,
+    totalSessions: allSessions.length,
+    activeStudyDays: activeDayKeys.size,
+    notesCount,
+    sessions: allSessions,
+    lectures,
+  };
 }
 
 /* ─── Data sync ─── */
