@@ -33,6 +33,7 @@ import {
   Star,
   Sun,
   Trash2,
+  User,
   Users,
   X,
   Zap,
@@ -72,44 +73,22 @@ import {
   getNotesForPlaylist,
   getVideoProgress,
   setVideoProgress,
+  recordStudySessionTick,
 } from "./utils/storage";
 import { useAuth } from "./auth.jsx";
+import { getCourseLabel } from "./utils/formatters";
+import ProfileView from "./components/ProfileView.jsx";
+import PlaylistStatsPage from "./components/PlaylistStatsPage.jsx";
 
 const cx = (...classes) => classes.filter(Boolean).join(" ");
 const THEME_KEY = "lecture-viewer-theme";
+const VALID_TABS = new Set(["home", "playlists", "favorites", "notes", "progress", "profile", "learning-ladder", "settings"]);
 
 function formatWatchTime(seconds) {
   const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
   const minutes = Math.floor(safeSeconds / 60);
   const remainder = String(safeSeconds % 60).padStart(2, "0");
   return `${minutes}:${remainder}`;
-}
-
-function getCourseLabel(playlist) {
-  const courseText = [
-    playlist?.playlistTitle,
-    ...(playlist?.videos || []).slice(0, 12).map((video) => video?.title),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-  const courseLabels = [
-    ["DSA", /\bdsa\b|data structures?|algorithms?/],
-    ["DBMS", /\bdbms\b|database management|databases?/],
-    ["SQL", /\bsql\b|mysql|postgresql|oracle sql/],
-    ["OS", /operating systems?|\bos\b/],
-    ["CN", /computer networks?|networking|\bcn\b/],
-    ["OOPS", /object[ -]?oriented|\boops?\b|\bc\+\+\b/],
-    ["WEB DEV", /web development|\bhtml\b|\bcss\b|react\b|angular\b|vue\b/],
-    ["AI / ML", /artificial intelligence|machine learning|deep learning|\bai\b|\bml\b/],
-    ["PYTHON", /\bpython\b/],
-    ["JAVA", /\bjava\b/],
-    ["JS", /javascript|typescript|\bnode\.?js\b/],
-    ["C", /\bc programming\b|\bc language\b/],
-  ];
-
-  return courseLabels.find(([, pattern]) => pattern.test(courseText))?.[0] || "COURSE";
 }
 
 function useTheme() {
@@ -155,6 +134,14 @@ function App() {
       <Route
         path="/"
         element={<HomePage theme={theme} onToggleTheme={toggleTheme} />}
+      />
+      <Route
+        path="/profile"
+        element={<Navigate to="/?tab=profile" replace />}
+      />
+      <Route
+        path="/stats/:playlistId"
+        element={<PlaylistStatsPage theme={theme} onToggleTheme={toggleTheme} />}
       />
       <Route
         path="/player"
@@ -348,6 +335,8 @@ function AuthScreen({ theme, onToggleTheme }) {
    ═══════════════════════════════════════════════ */
 function HomePage({ theme, onToggleTheme }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [playlistInput, setPlaylistInput] = useState("");
   const [currentPlaylist, setCurrentPlaylistState] = useState(null);
   const [loadedRawInput, setLoadedRawInput] = useState("");
@@ -358,10 +347,29 @@ function HomePage({ theme, onToggleTheme }) {
   const [status, setStatus] = useState({ tone: "muted", message: "" });
   const [isLoading, setIsLoading] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState("home");
+  const [activeNav, setActiveNavState] = useState(() => {
+    const requested = searchParams.get("tab");
+    return requested && VALID_TABS.has(requested) ? requested : "home";
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [favorites, setFavoritesState] = useState(() => getFavorites());
   const [learningLadderIds, setLearningLadderIds] = useState(() => getLearningLadder());
+
+  function setActiveNav(tab) {
+    setActiveNavState(tab);
+    if (tab === "home") {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab }, { replace: true });
+    }
+  }
+
+  useEffect(() => {
+    const requested = searchParams.get("tab");
+    if (requested && VALID_TABS.has(requested) && requested !== activeNav) {
+      setActiveNavState(requested);
+    }
+  }, [searchParams]);
 
   const inputMatchesLoaded =
     currentPlaylist && playlistInput.trim() === loadedRawInput;
@@ -600,12 +608,23 @@ function HomePage({ theme, onToggleTheme }) {
         : "Show lectures"
       : "Load Playlist";
 
+  function openLectureInPlaylist(playlist, index) {
+    setCurrentPlaylist(playlist);
+    window.open(`/player?index=${index}`, "_blank", "noopener,noreferrer");
+  }
+
+  function openPlaylistStats(playlistId, lectureIndex) {
+    const base = `/stats/${encodeURIComponent(playlistId)}`;
+    navigate(Number.isInteger(lectureIndex) ? `${base}?lecture=${lectureIndex}` : base);
+  }
+
   const navItems = [
     { id: "home", label: "Home", icon: Home, color: "pink" },
     { id: "playlists", label: "My Playlists", icon: ListVideo, color: "blue" },
     { id: "favorites", label: "Favorites", icon: Heart, color: "yellow" },
     { id: "notes", label: "Notes", icon: NotebookPen, color: "green" },
     { id: "progress", label: "Progress", icon: BarChart3, color: "yellow" },
+    { id: "profile", label: "Profile", icon: User, color: "purple" },
     { id: "settings", label: "Settings", icon: Settings, color: "blue" },
   ];
 
@@ -652,8 +671,16 @@ function HomePage({ theme, onToggleTheme }) {
           >
             {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          <button type="button" className="topbar-user-badge" onClick={logout} title="Sign out">
-            <div className="user-avatar-box">A</div>
+          <button
+            type="button"
+            className="topbar-user-badge"
+            onClick={() => {
+              setActiveNav("profile");
+              setIsSidebarOpen(false);
+            }}
+            title="Open profile"
+          >
+            <div className="user-avatar-box">{(user?.email?.[0] || "S").toUpperCase()}</div>
             <span className="user-email-text">{user?.email || "Account"}</span>
             <ChevronDown size={14} className="user-chevron" />
           </button>
@@ -753,6 +780,7 @@ function HomePage({ theme, onToggleTheme }) {
               handleToggleFavorite={handleToggleFavorite}
               favorites={favorites}
               openLecture={openLecture}
+              onOpenStats={openPlaylistStats}
               onViewAll={() => setActiveNav("playlists")}
             />
           )}
@@ -762,6 +790,7 @@ function HomePage({ theme, onToggleTheme }) {
               onOpen={openSavedPlaylist}
               onDelete={deleteSavedPlaylist}
               onToggleFavorite={handleToggleFavorite}
+              onOpenStats={openPlaylistStats}
               favorites={favorites}
             />
           )}
@@ -770,6 +799,7 @@ function HomePage({ theme, onToggleTheme }) {
               playlists={favoritePlaylists}
               onOpen={openSavedPlaylist}
               onToggleFavorite={handleToggleFavorite}
+              onOpenStats={openPlaylistStats}
             />
           )}
           {activeNav === "notes" && <NotesView playlists={savedPlaylists} />}
@@ -778,6 +808,19 @@ function HomePage({ theme, onToggleTheme }) {
               playlists={savedPlaylists}
               totalProgress={totalProgress}
               completedCount={completedPlaylistCount}
+              onOpenStats={openPlaylistStats}
+            />
+          )}
+          {activeNav === "profile" && (
+            <ProfileView
+              user={user}
+              playlists={savedPlaylists}
+              favorites={favorites}
+              onOpenPlaylist={openSavedPlaylist}
+              onOpenLecture={openLectureInPlaylist}
+              onOpenStats={openPlaylistStats}
+              onGoSettings={() => setActiveNav("settings")}
+              onLogout={logout}
             />
           )}
           {activeNav === "learning-ladder" && (
@@ -820,6 +863,7 @@ function HomeView({
   handleToggleFavorite,
   favorites,
   openLecture,
+  onOpenStats,
   onViewAll,
 }) {
   return (
@@ -1021,6 +1065,7 @@ function HomeView({
                   onOpen={() => openSavedPlaylist(playlist)}
                   onDelete={() => deleteSavedPlaylist(playlist.playlistId)}
                   onToggleFav={() => handleToggleFavorite(playlist.playlistId)}
+                  onOpenStats={() => onOpenStats(playlist.playlistId)}
                   index={index}
                 />
               );
@@ -1033,7 +1078,7 @@ function HomeView({
 }
 
 /* ─── Playlist Card ─── */
-function PlaylistCard({ playlist, progress, isFav, onOpen, onDelete, onToggleFav, index }) {
+function PlaylistCard({ playlist, progress, isFav, onOpen, onDelete, onToggleFav, onOpenStats, index }) {
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const courseLabel = getCourseLabel(playlist);
   const cardConfigs = [
@@ -1113,6 +1158,18 @@ function PlaylistCard({ playlist, progress, isFav, onOpen, onDelete, onToggleFav
               >
                 Open playlist
               </button>
+              {onOpenStats && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    onOpenStats();
+                  }}
+                >
+                  View stats
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -1179,7 +1236,7 @@ function PlaylistCard({ playlist, progress, isFav, onOpen, onDelete, onToggleFav
 }
 
 /* ─── PLAYLISTS VIEW ─── */
-function PlaylistsView({ playlists, onOpen, onDelete, onToggleFavorite, favorites }) {
+function PlaylistsView({ playlists, onOpen, onDelete, onToggleFavorite, onOpenStats, favorites }) {
   return (
     <div className="view-container">
       <div className="view-header">
@@ -1205,6 +1262,7 @@ function PlaylistsView({ playlists, onOpen, onDelete, onToggleFavorite, favorite
                 onOpen={() => onOpen(playlist)}
                 onDelete={() => onDelete(playlist.playlistId)}
                 onToggleFav={() => onToggleFavorite(playlist.playlistId)}
+                onOpenStats={() => onOpenStats(playlist.playlistId)}
                 index={index}
               />
             );
@@ -1216,7 +1274,7 @@ function PlaylistsView({ playlists, onOpen, onDelete, onToggleFavorite, favorite
 }
 
 /* ─── FAVORITES VIEW ─── */
-function FavoritesView({ playlists, onOpen, onToggleFavorite }) {
+function FavoritesView({ playlists, onOpen, onToggleFavorite, onOpenStats }) {
   return (
     <div className="view-container">
       <div className="view-header">
@@ -1242,6 +1300,7 @@ function FavoritesView({ playlists, onOpen, onToggleFavorite }) {
                 onOpen={() => onOpen(playlist)}
                 onDelete={null}
                 onToggleFav={() => onToggleFavorite(playlist.playlistId)}
+                onOpenStats={() => onOpenStats(playlist.playlistId)}
                 index={index}
               />
             );
@@ -1301,7 +1360,7 @@ function NotesView({ playlists }) {
 }
 
 /* ─── PROGRESS VIEW ─── */
-function ProgressView({ playlists, totalProgress, completedCount }) {
+function ProgressView({ playlists, totalProgress, completedCount, onOpenStats }) {
   const completedData = getCompletedDataSafe();
   const totalVideos = playlists.reduce((sum, pl) => sum + pl.videos.length, 0);
   const totalDone = playlists.reduce(
@@ -1375,6 +1434,15 @@ function ProgressView({ playlists, totalProgress, completedCount }) {
                   />
                 </div>
                 <span className="progress-row-pct">{prog.percent}%</span>
+                {onOpenStats && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={() => onOpenStats(pl.playlistId)}
+                  >
+                    Stats
+                  </button>
+                )}
               </div>
             );
           })}
@@ -1710,6 +1778,15 @@ function PlayerPage({ theme, onToggleTheme }) {
   });
   const [videoDurations, setVideoDurations] = useState({});
   const activeVideoId = videos[currentIndex]?.videoId;
+  const initialStartSeconds = useMemo(() => {
+    if (!activeVideoId) return 0;
+    const isDone = (completedData[playlistId] || []).includes(currentIndex);
+    if (isDone) return 0;
+    const saved = getVideoProgress(activeVideoId);
+    const pos = Math.floor(saved.lastPosition || saved.watchedSeconds || 0);
+    if (saved.duration > 0 && pos >= saved.duration - 2) return 0;
+    return pos;
+  }, [activeVideoId]);
 
   useEffect(() => {
     if (videos.length === 0) return;
@@ -1780,7 +1857,12 @@ function PlayerPage({ theme, onToggleTheme }) {
       activeVideoId,
       isBecomingComplete ? videoWatchProgress.duration : 0,
       videoWatchProgress.duration,
-      { replace: true },
+      {
+        replace: true,
+        markComplete: isBecomingComplete,
+        markIncomplete: !isBecomingComplete,
+        flush: true,
+      },
     );
     setVideoWatchProgress(progress);
   }
@@ -1804,13 +1886,25 @@ function PlayerPage({ theme, onToggleTheme }) {
     setTimeout(() => setDoubtResponse({ tone: "muted", message: "" }), 2000);
   }
 
-  function handleVideoProgress(currentTime, duration) {
-    const progress = setVideoProgress(
-      activeVideoId,
-      isCurrentComplete ? duration : currentTime,
+  function handleVideoProgress(currentTime, duration, meta = {}) {
+    if (meta.event === "ready") {
+      const progress = setVideoProgress(
+        activeVideoId,
+        isCurrentComplete ? duration : Math.max(getVideoProgress(activeVideoId).watchedSeconds, currentTime),
+        duration,
+        { replace: isCurrentComplete },
+      );
+      setVideoWatchProgress(progress);
+      return;
+    }
+    const progress = recordStudySessionTick(activeVideoId, {
+      playlistId,
+      currentTime,
       duration,
-      { replace: isCurrentComplete },
-    );
+      deltaSeconds: meta.deltaSeconds || 0,
+      isComplete: isCurrentComplete,
+      flush: Boolean(meta.flush),
+    });
     setVideoWatchProgress(progress);
   }
 
@@ -1922,6 +2016,7 @@ function PlayerPage({ theme, onToggleTheme }) {
               <YouTubeStudyPlayer
                 video={currentVideo}
                 onProgress={handleVideoProgress}
+                startSeconds={initialStartSeconds}
               />
             )}
           </div>
@@ -2027,36 +2122,74 @@ function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
     let player;
     let intervalId;
     let isDisposed = false;
+    let isPlaying = false;
+    let lastTickAt = 0;
 
-    const reportProgress = () => {
-      const duration = Number(player?.getDuration?.()) || 0;
-      const currentTime = Number(player?.getCurrentTime?.()) || 0;
-      if (duration > 0) onProgressRef.current(currentTime, duration);
+    const getSnapshot = () => ({
+      duration: Number(player?.getDuration?.()) || 0,
+      currentTime: Number(player?.getCurrentTime?.()) || 0,
+    });
+
+    const reportReady = () => {
+      const { duration, currentTime } = getSnapshot();
+      if (duration > 0) {
+        onProgressRef.current(currentTime, duration, { event: "ready", deltaSeconds: 0, flush: false });
+      }
     };
+
+    const emitTick = (flush = false) => {
+      const now = Date.now();
+      const deltaSeconds = isPlaying && lastTickAt > 0
+        ? Math.max(0, Math.min(3, (now - lastTickAt) / 1000))
+        : 0;
+      if (isPlaying) lastTickAt = now;
+      const { duration, currentTime } = getSnapshot();
+      if (duration > 0) {
+        onProgressRef.current(currentTime, duration, {
+          event: flush ? "flush" : "tick",
+          deltaSeconds,
+          flush,
+        });
+      }
+    };
+
     const startTracking = () => {
       window.clearInterval(intervalId);
-      reportProgress();
-      intervalId = window.setInterval(reportProgress, 1000);
+      isPlaying = true;
+      lastTickAt = Date.now();
+      intervalId = window.setInterval(() => emitTick(false), 1000);
     };
+
+    const stopTracking = () => {
+      emitTick(true);
+      isPlaying = false;
+      lastTickAt = 0;
+      window.clearInterval(intervalId);
+    };
+
+    const handlePageHide = () => {
+      if (isPlaying) stopTracking();
+    };
+    window.addEventListener("pagehide", handlePageHide);
 
     loadYouTubeApi()
       .then((YT) => {
         if (isDisposed || !mountRef.current) return;
+        const safeStart = Number.isFinite(startSeconds) && startSeconds >= 1 ? Math.floor(startSeconds) : undefined;
         player = new YT.Player(mountRef.current, {
           videoId: video.videoId,
           playerVars: {
             autoplay: 1,
             rel: 0,
             playsinline: 1,
-            start: startSeconds > 0 ? startSeconds : undefined,
+            start: safeStart,
           },
           events: {
-            onReady: reportProgress,
+            onReady: reportReady,
             onStateChange: (event) => {
               if (event.data === YT.PlayerState.PLAYING) startTracking();
               if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
-                reportProgress();
-                window.clearInterval(intervalId);
+                stopTracking();
               }
             },
           },
@@ -2065,6 +2198,8 @@ function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
       .catch(() => {});
 
     return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      if (isPlaying) stopTracking();
       isDisposed = true;
       window.clearInterval(intervalId);
       player?.destroy?.();
