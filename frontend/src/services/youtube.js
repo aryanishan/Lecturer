@@ -124,6 +124,29 @@ export async function fetchVideoDetails(videoId) {
 
 /* ─── Video durations ─── */
 
+const DURATION_CACHE_KEY = "studyshelf-video-durations";
+
+export function getCachedVideoDurations() {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(DURATION_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedVideoDurations(durations) {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(DURATION_CACHE_KEY, JSON.stringify(durations));
+    }
+  } catch {
+    // Ignore storage quota errors for non-critical cache
+  }
+}
+
 function parseISO8601Duration(iso) {
   const match = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
   if (!match) return 0;
@@ -142,15 +165,30 @@ export function formatDuration(totalSeconds) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+export function formatHumanDuration(totalSeconds) {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  if (safe === 0) return "0m";
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return s > 0 && m < 10 ? `${m}m ${s}s` : `${m}m`;
+  return `${s}s`;
+}
+
 export async function fetchVideoDurations(videoIds) {
-  const durations = {};
+  const cached = getCachedVideoDurations();
+  const durations = { ...cached };
   if (!videoIds || videoIds.length === 0) return durations;
 
-  const uniqueIds = [...new Set(videoIds.filter(Boolean))];
-  const batchSize = 50;
+  const missingIds = [...new Set(videoIds.filter((id) => Boolean(id) && !(Number(cached[id]) > 0)))];
+  if (missingIds.length === 0) return durations;
 
-  for (let i = 0; i < uniqueIds.length; i += batchSize) {
-    const batch = uniqueIds.slice(i, i + batchSize);
+  const batchSize = 50;
+  let updated = false;
+
+  for (let i = 0; i < missingIds.length; i += batchSize) {
+    const batch = missingIds.slice(i, i + batchSize);
     const params = new URLSearchParams({
       part: "contentDetails",
       id: batch.join(","),
@@ -164,13 +202,18 @@ export async function fetchVideoDurations(videoIds) {
       if (Array.isArray(data.items)) {
         for (const item of data.items) {
           const dur = item.contentDetails?.duration;
-          if (dur) durations[item.id] = parseISO8601Duration(dur);
+          if (dur) {
+            durations[item.id] = parseISO8601Duration(dur);
+            updated = true;
+          }
         }
       }
     } catch {
       // If a batch fails, skip it — durations are non-critical
     }
   }
+
+  if (updated) writeCachedVideoDurations(durations);
 
   return durations;
 }
