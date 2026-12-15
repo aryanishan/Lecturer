@@ -3422,42 +3422,180 @@ ul, ol {
 }
 
 /* ═══════════════════════════════════════════
-   STUDIO PLAYER (/player)
+   STUDIO PLAYER (/player) — SIDE PANEL & RESIZABLE STAGE
    ═══════════════════════════════════════════ */
 .player-shell {
   display: flex;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--bg-canvas);
 }
 
-.player-sidebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 336px;
+.player-shell.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.player-shell.is-resizing iframe {
+  pointer-events: none;
+}
+
+.player-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100dvh;
+  overflow-y: auto;
+}
+
+/* Topbar resize slider */
+.player-resize-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: var(--line-subtle);
+  background: var(--bg-surface);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.player-size-slider {
+  width: 72px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.resize-pct {
+  min-width: 34px;
+  text-align: right;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Draggable Split Resizer */
+.player-split-resizer {
+  width: 11px;
+  flex: 0 0 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  background: var(--bg-recessed);
+  border-left: var(--line-subtle);
+  border-right: var(--line-subtle);
+  color: var(--ink-muted);
+  touch-action: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.player-split-resizer:hover,
+.player-shell.is-resizing .player-split-resizer {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+/* Collapsible Side Panel Drawer */
+.player-side-drawer {
+  flex: 0 0 auto;
   height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg-sidebar);
-  border-right: var(--line-subtle);
-  z-index: 20;
+  overflow: hidden;
 }
 
-.player-sidebar-head {
+.side-drawer-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
+  gap: 10px;
+  padding: 14px 16px;
   border-bottom: var(--line-subtle);
 }
 
-.player-sidebar-head h1 {
+.side-drawer-head h3 {
   font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 800;
   line-height: 1.25;
-  margin-top: 4px;
+  margin-top: 3px;
+}
+
+.side-drawer-notes-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.drawer-section {
+  padding: 14px;
+}
+
+.drawer-note-textarea {
+  min-height: 210px;
+}
+
+/* Persistent 2-Option Side Panel Rail */
+.player-side-rail {
+  width: 62px;
+  flex: 0 0 62px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 6px;
+  background: var(--bg-sidebar);
+  border-right: var(--line-subtle);
+}
+
+.side-rail-btn {
+  width: 50px;
+  padding: 10px 4px;
+  border-radius: var(--radius-sm);
+  border: var(--line-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.side-rail-btn:hover {
+  border: var(--line-strong);
+  color: var(--ink-primary);
+}
+
+.side-rail-btn.is-active {
+  background: var(--accent-primary);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+.side-rail-btn small {
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(128, 122, 110, 0.18);
+  font-size: 0.58rem;
+}
+
+.side-rail-btn.is-active small {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .player-progress {
@@ -3541,17 +3679,10 @@ ul, ol {
   font-variant-numeric: tabular-nums;
 }
 
-.player-main {
-  flex: 1;
-  margin-left: 336px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 100dvh;
-}
-
-.player-shell.is-single-video .player-main {
-  margin-left: 0;
+.video-stage-wrap {
+  width: 100%;
+  margin: 0 auto;
+  transition: max-width 0.14s ease;
 }
 
 .player-topbar {
@@ -3646,18 +3777,25 @@ ul, ol {
   color: var(--ink-primary);
 }
 
-/* Cinema Lights Dimmer */
+/* Cinema Lights Dimmer — Keeps ONLY Lecture Player & Notes Side Panel Lit */
 .cinema-dim-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 25;
-  background: rgba(8, 8, 7, 0.84);
+  z-index: 40;
+  background: rgba(8, 8, 7, 0.88);
   cursor: pointer;
 }
 
 .player-shell.is-dimmed .video-frame-studio {
   position: relative;
-  z-index: 30;
+  z-index: 50;
+}
+
+.player-shell.is-dimmed .player-side-drawer.is-spotlight,
+.player-shell.is-dimmed .player-split-resizer.is-spotlight {
+  position: relative;
+  z-index: 50;
+  background: var(--bg-surface);
 }
 
 .watch-area {
@@ -4521,15 +4659,40 @@ ul, ol {
   }
   .player-shell {
     flex-direction: column;
-  }
-  .player-sidebar {
-    position: static;
-    width: 100%;
     height: auto;
-    max-height: 240px;
+    min-height: 100dvh;
+    overflow: visible;
   }
   .player-main {
-    margin-left: 0;
+    height: auto;
+    overflow-y: visible;
+    order: -1;
+  }
+  .player-split-resizer {
+    display: none;
+  }
+  .player-side-drawer {
+    width: 100% !important;
+    height: auto;
+    max-height: 55dvh;
+    border-top: var(--line-subtle);
+  }
+  .player-side-rail {
+    width: 100%;
+    height: auto;
+    flex-basis: auto;
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px 12px;
+    border-right: none;
+    border-top: var(--line-subtle);
+  }
+  .side-rail-btn {
+    flex: 1;
+    max-width: 180px;
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px 12px;
   }
 }
 
@@ -4607,7 +4770,8 @@ ul, ol {
   }
   .deck-skip-group,
   .deck-volume-slider,
-  .deck-eta-pill {
+  .deck-eta-pill,
+  .player-resize-control {
     display: none;
   }
   .stats-topbar .topbar-logo {
