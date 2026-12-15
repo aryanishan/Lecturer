@@ -131,6 +131,18 @@ function normalizeSession(session) {
   };
 }
 
+function normalizeBookmark(bookmark) {
+  if (!bookmark || typeof bookmark !== "object") return null;
+  const time = Number(bookmark.time);
+  if (!Number.isFinite(time) || time < 0) return null;
+  return {
+    id: String(bookmark.id || `${Math.round(time)}-${Date.now()}`),
+    time: Math.floor(time),
+    label: String(bookmark.label || "Bookmark").trim().slice(0, 80) || "Bookmark",
+    createdAt: Number.isFinite(bookmark.createdAt) ? bookmark.createdAt : Date.now(),
+  };
+}
+
 export function normalizeVideoProgress(progress) {
   const watchedSeconds = Number.isFinite(progress?.watchedSeconds)
     ? Math.max(0, progress.watchedSeconds)
@@ -146,6 +158,9 @@ export function normalizeVideoProgress(progress) {
     : watchedSeconds;
   const sessions = Array.isArray(progress?.sessions)
     ? progress.sessions.map(normalizeSession).filter(Boolean)
+    : [];
+  const bookmarks = Array.isArray(progress?.bookmarks)
+    ? progress.bookmarks.map(normalizeBookmark).filter(Boolean).sort((a, b) => a.time - b.time)
     : [];
   const firstWatchedAt = Number.isFinite(progress?.firstWatchedAt)
     ? progress.firstWatchedAt
@@ -166,7 +181,43 @@ export function normalizeVideoProgress(progress) {
     lastWatchedAt,
     completedAt,
     sessions,
+    bookmarks,
   };
+}
+
+export function addVideoBookmark(videoId, { time, label }) {
+  if (!videoId) return [];
+  const allProgress = readJson(VIDEO_PROGRESS_KEY, {});
+  const previous = normalizeVideoProgress(allProgress?.[videoId]);
+  const nextBookmark = normalizeBookmark({
+    id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    time,
+    label,
+    createdAt: Date.now(),
+  });
+  if (!nextBookmark) return previous.bookmarks;
+  const nextBookmarks = [...previous.bookmarks, nextBookmark]
+    .sort((a, b) => a.time - b.time)
+    .slice(0, 40);
+  writeJson(VIDEO_PROGRESS_KEY, {
+    ...allProgress,
+    [videoId]: { ...previous, bookmarks: nextBookmarks },
+  });
+  syncAccountData();
+  return nextBookmarks;
+}
+
+export function removeVideoBookmark(videoId, bookmarkId) {
+  if (!videoId) return [];
+  const allProgress = readJson(VIDEO_PROGRESS_KEY, {});
+  const previous = normalizeVideoProgress(allProgress?.[videoId]);
+  const nextBookmarks = previous.bookmarks.filter((b) => b.id !== bookmarkId);
+  writeJson(VIDEO_PROGRESS_KEY, {
+    ...allProgress,
+    [videoId]: { ...previous, bookmarks: nextBookmarks },
+  });
+  syncAccountData();
+  return nextBookmarks;
 }
 
 export function getAllVideoProgress() {
