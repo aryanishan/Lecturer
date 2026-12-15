@@ -3,14 +3,17 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
-  BookmarkPlus,
   Check,
   ChevronDown,
   ChevronUp,
   CircleHelp,
+  Clock,
+  Compass,
   EllipsisVertical,
   Eye,
   EyeOff,
+  Flame,
+  Gauge,
   Heart,
   Home,
   Link2,
@@ -18,8 +21,10 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Maximize2,
   Menu,
   Mail,
+  Minimize2,
   Moon,
   NotebookPen,
   Play,
@@ -28,15 +33,13 @@ import {
   Search,
   Send,
   Settings,
-  Shield,
-  Sparkles,
-  Star,
+  SkipBack,
+  SkipForward,
   Sun,
+  Target,
   Trash2,
   User,
-  Users,
   X,
-  Zap,
 } from "lucide-react";
 import {
   Navigate,
@@ -53,6 +56,7 @@ import {
   fetchVideoDetails,
   fetchVideoDurations,
   formatDuration,
+  formatHumanDuration,
 } from "./services/youtube";
 import {
   getCompletedDataSafe,
@@ -74,9 +78,14 @@ import {
   getVideoProgress,
   setVideoProgress,
   recordStudySessionTick,
+  getDailyGoalMinutes,
+  setDailyGoalMinutes,
+  getStudyTelemetry,
 } from "./utils/storage";
 import { useAuth } from "./auth.jsx";
-import { getCourseLabel } from "./utils/formatters";
+import { formatClockSeconds, getCourseLabel } from "./utils/formatters";
+import BrandMark from "./components/BrandMark.jsx";
+import CommandPalette from "./components/CommandPalette.jsx";
 import ProfileView from "./components/ProfileView.jsx";
 import PlaylistStatsPage from "./components/PlaylistStatsPage.jsx";
 
@@ -159,39 +168,51 @@ function PublicHome({ theme, onToggleTheme }) {
     <div className="public-home">
       <header className="public-topbar">
         <a className="auth-logo" href="/" aria-label="StudyShelf home">
-          <span className="auth-logo-icon"><Play size={17} fill="currentColor" /></span>
+          <BrandMark size={30} />
           <span>StudyShelf</span>
         </a>
-        <p>Turn YouTube into your Study Space.</p>
+        <p>Focused YouTube Course Studio</p>
         <div className="public-actions">
           <button type="button" className="auth-theme-toggle" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
-            {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <button type="button" className="public-login" onClick={() => navigate("/login")}>Sign in</button>
-          <button type="button" className="public-signup" onClick={() => navigate("/login?mode=signup")}>Create account <ArrowRight size={16} /></button>
+          <button type="button" className="public-signup" onClick={() => navigate("/login?mode=signup")}>Get started <ArrowRight size={15} /></button>
         </div>
       </header>
 
       <main className="public-hero">
         <section className="public-copy">
-          <div className="auth-steps" aria-hidden="true"><span>Organize</span><span>→ Learn</span><span>→ Track</span><span>→ Grow</span></div>
-          <h1>Your learning,<br /><em>all in one place.</em></h1>
-          <p>Save YouTube playlists, track every lecture, and keep your notes beside the videos that matter.</p>
+          <div className="auth-steps" aria-hidden="true"><span>Import</span><span>Sequence</span><span>Measure</span><span>Master</span></div>
+          <h1>A quiet studio for<br /><em>serious YouTube study.</em></h1>
+          <p>Strip away the feed, comments, and noise. Organize courses into a learning ladder, track exact study sessions, and write timestamped notes beside every lecture.</p>
           <div className="public-hero-actions">
-            <button type="button" className="public-signup" onClick={() => navigate("/login?mode=signup")}>Start learning free <ArrowRight size={17} /></button>
+            <button type="button" className="public-signup" onClick={() => navigate("/login?mode=signup")}>Open Study Studio <ArrowRight size={16} /></button>
             <button type="button" className="public-login" onClick={() => navigate("/login")}>I have an account</button>
           </div>
-          <small>No credit card. Just bring your playlist.</small>
+          <small>Local-first workspace · Cloud synced across sessions</small>
         </section>
 
         <section className="public-preview" aria-label="StudyShelf preview">
-          <div className="preview-tab">MY STUDY SHELF <span>•••</span></div>
-          <div className="preview-head"><span className="preview-play"><Play size={15} fill="currentColor" /></span><div><b>Frontend Development</b><small>42 lectures · 8 notes</small></div><em>68%</em></div>
+          <div className="preview-tab">
+            <span>STUDY STUDIO · ACTIVE COURSE</span>
+            <span>03 / 12 SESSIONS</span>
+          </div>
+          <div className="preview-head">
+            <span className="preview-play"><Play size={14} fill="currentColor" /></span>
+            <div>
+              <b>Algorithms & Data Structures</b>
+              <small>42 lectures · 14h 20m remaining</small>
+            </div>
+            <em>68%</em>
+          </div>
           <div className="preview-progress"><span /></div>
-          <div className="preview-lecture is-done"><Check size={16} /> HTML Foundations <span>12:42</span></div>
-          <div className="preview-lecture is-done"><Check size={16} /> CSS Layouts <span>18:30</span></div>
-          <div className="preview-lecture"><Play size={15} fill="currentColor" /> React Components <span>24:15</span></div>
-          <div className="preview-note">✦ &nbsp; Keep notes next to every lecture</div>
+          <div className="preview-lecture is-done"><Check size={15} /> Recursion & Call Stack <span>12:42</span></div>
+          <div className="preview-lecture is-done"><Check size={15} /> Dynamic Programming I <span>18:30</span></div>
+          <div className="preview-lecture is-active"><Play size={13} fill="currentColor" /> Graph Traversals (BFS/DFS) <span>24:15</span></div>
+          <div className="preview-note">
+            <span>[10:26]</span> Compare adjacency list vs matrix complexity before BFS queue setup
+          </div>
         </section>
       </main>
     </div>
@@ -199,7 +220,7 @@ function PublicHome({ theme, onToggleTheme }) {
 }
 
 /* ═══════════════════════════════════════════════
-   AUTH SCREEN — Premium split-panel login
+   AUTH SCREEN — Studio split-panel login
    ═══════════════════════════════════════════════ */
 function AuthScreen({ theme, onToggleTheme }) {
   const { login, register } = useAuth();
@@ -228,22 +249,21 @@ function AuthScreen({ theme, onToggleTheme }) {
     <div className="auth-screen">
       <header className="auth-topbar">
         <a className="auth-logo" href="/" aria-label="StudyShelf home">
-          <span className="auth-logo-icon"><Play size={17} fill="currentColor" /></span>
+          <BrandMark size={30} />
           <span>StudyShelf</span>
         </a>
-        <p>Turn YouTube into your Study Space.</p>
+        <p>Focused YouTube Course Studio</p>
         <button type="button" className="auth-theme-toggle" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
-          {theme === "dark" ? <Sun size={21} /> : <Moon size={21} />}
+          {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
         </button>
       </header>
 
       <main className="auth-layout">
         <section className="auth-welcome" aria-label="Welcome to StudyShelf">
-          <div className="auth-steps" aria-hidden="true"><span>Organize</span><span>→ Learn</span><span>→ Track</span><span>→ Grow</span></div>
-          <h1><strong>Welcome</strong><em>Back!</em></h1>
-          <div className="auth-welcome-rule"><span /> Continue your learning journey</div>
-          <p>Sign in to access your playlists, notes and progress — all in one place.</p>
-          <div className="auth-note auth-note-left">Learn<br />without<br />distractions</div>
+          <div className="auth-steps" aria-hidden="true"><span>Zero Feed</span><span>Exact Resume</span><span>Session Logs</span></div>
+          <h1><strong>Pick up right</strong><em>where you left off.</em></h1>
+          <div className="auth-welcome-rule"><span /> Personal Learning Workspace</div>
+          <p>Sign in to sync your courses, playback positions, timestamped notes, and session analytics across devices.</p>
         </section>
 
         <div className="auth-form-section">
@@ -258,7 +278,7 @@ function AuthScreen({ theme, onToggleTheme }) {
             <div className="form-group">
               <label htmlFor="email">Email</label>
               <div className="auth-input-wrap">
-                <Mail size={17} aria-hidden="true" />
+                <Mail size={16} aria-hidden="true" />
               <input
                 id="email"
                 className="form-input"
@@ -274,7 +294,7 @@ function AuthScreen({ theme, onToggleTheme }) {
             <div className="form-group">
               <label htmlFor="password">Password</label>
               <div className="auth-input-wrap">
-                <Lock size={17} aria-hidden="true" />
+                <Lock size={16} aria-hidden="true" />
                 <input
                 id="password"
                 className="form-input"
@@ -295,7 +315,7 @@ function AuthScreen({ theme, onToggleTheme }) {
                   aria-label={isPasswordVisible ? "Hide password" : "Show password"}
                   title={isPasswordVisible ? "Hide password" : "Show password"}
                 >
-                  {isPasswordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  {isPasswordVisible ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
@@ -306,24 +326,24 @@ function AuthScreen({ theme, onToggleTheme }) {
               disabled={isSubmitting}
             >
               {isSubmitting && <Loader2 size={16} className="spin" />}
-              {isRegistering ? "Create account" : "Sign in"} <ArrowRight size={18} />
+              {isRegistering ? "Create account" : "Sign in"} <ArrowRight size={17} />
             </button>
           </form>
-          <p className="auth-switch">{isRegistering ? "Your study space is one step away." : "Pick up exactly where you left off."}</p>
+          <p className="auth-switch">{isRegistering ? "Your study space is one step away." : "Resume exactly at your last lecture timestamp."}</p>
         </div>
+
         <section className="auth-illustrations" aria-hidden="true">
-          <div className="auth-playlist-card">
-            <b><span className="mini-play"><Play size={12} fill="currentColor" /></span> YouTube Playlist</b>
-            {[1, 2, 3].map((item) => <div className="playlist-line" key={item}><i><Play size={10} fill="currentColor" /></i><span /></div>)}
-          </div>
           <div className="auth-learning-card">
-            <div className="learning-card-head">Your Learning Space <span>•••</span></div>
-            <div className="learning-row"><i>&lt;/&gt;</i><b>Web Development<small><span className="purple" /></small></b><em>28%</em></div>
-            <div className="learning-row"><i>◉</i><b>Machine Learning<small><span className="green" /></small></b><em>10%</em></div>
-            <div className="learning-row"><i>▥</i><b>DSA<small><span className="pink" /></small></b><em>62%</em></div>
+            <div className="learning-card-head">SESSION TELEMETRY <span>LIVE</span></div>
+            <div className="learning-row"><i>01</i><b>Operating Systems<small><span className="sage" /></small></b><em>74%</em></div>
+            <div className="learning-row"><i>02</i><b>System Design<small><span className="amber" /></small></b><em>42%</em></div>
+            <div className="learning-row"><i>03</i><b>Database Internals<small><span className="vermilion" /></small></b><em>88%</em></div>
           </div>
-          <div className="auth-note auth-note-right">Organize<br />track<br />take notes<br />grow</div>
-          <div className="auth-note auth-note-bottom">Make every<br />lecture<br />count ↻</div>
+          <div className="auth-playlist-card">
+            <b>TIMESTAMPED LOGS</b>
+            <div className="playlist-line"><i>09:15</i><span>Lecture 04 · Virtual Memory · +34m</span></div>
+            <div className="playlist-line"><i>18:40</i><span>Lecture 05 · Page Replacement · +22m</span></div>
+          </div>
         </section>
       </main>
     </div>
@@ -354,6 +374,17 @@ function HomePage({ theme, onToggleTheme }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [favorites, setFavoritesState] = useState(() => getFavorites());
   const [learningLadderIds, setLearningLadderIds] = useState(() => getLearningLadder());
+  const [dailyGoalMinutes, setDailyGoalMinutesState] = useState(() => getDailyGoalMinutes());
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
+
+  const studyTelemetry = useMemo(
+    () => getStudyTelemetry(savedPlaylists),
+    [savedPlaylists, dailyGoalMinutes],
+  );
+
+  function updateDailyGoal(minutes) {
+    setDailyGoalMinutesState(setDailyGoalMinutes(minutes));
+  }
 
   function setActiveNav(tab) {
     setActiveNavState(tab);
@@ -385,17 +416,25 @@ function HomePage({ theme, onToggleTheme }) {
     };
   }, []);
 
-  // Keyboard shortcut for search
+  // Keyboard shortcut for Command Palette (Ctrl/Cmd+K) & quick search (/)
   useEffect(() => {
     function handleKeyDown(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandOpen((open) => !open);
+      } else if (
+        e.key === "/" &&
+        !isCommandOpen &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA"
+      ) {
         e.preventDefault();
         document.getElementById("global-search")?.focus();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [isCommandOpen]);
 
   async function handleLoadLectures() {
     if (inputMatchesLoaded) {
@@ -642,23 +681,28 @@ function HomePage({ theme, onToggleTheme }) {
             <Menu size={20} />
           </button>
           <a className="topbar-logo" href="/">
-            <div className="logo-play-box">
-              <Play size={16} fill="#000" color="#000" />
-            </div>
+            <BrandMark size={28} />
             <span className="logo-text">StudyShelf</span>
           </a>
         </div>
 
         <div className="topbar-search">
-          <Search size={16} className="search-icon" />
+          <Search size={15} className="search-icon" />
           <input
             id="global-search"
             type="text"
-            placeholder="Search playlists, topics, or notes..."
+            placeholder="Filter library or press ⌘K to jump anywhere..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-          <span className="search-kbd">/</span>
+          <button
+            type="button"
+            className="search-kbd"
+            onClick={() => setIsCommandOpen(true)}
+            title="Open Command Palette (Ctrl+K)"
+          >
+            ⌘K
+          </button>
         </div>
 
         <div className="topbar-actions">
@@ -715,30 +759,44 @@ function HomePage({ theme, onToggleTheme }) {
             })}
           </nav>
 
-          {/* My Learning progress */}
+          {/* Today's Focus & Course Progress */}
           <div className="sidebar-learning">
             <div className="sidebar-learning-header">
-              MY LEARNING
+              <span>TODAY'S FOCUS</span>
+              {studyTelemetry.streakDays > 0 && (
+                <span className="sidebar-streak-pill">
+                  <Flame size={11} /> {studyTelemetry.streakDays}d
+                </span>
+              )}
             </div>
-            {completedVideoCount > 0 ? (
-              <>
-                <div className="circular-progress-container">
-                  <CircularProgress percent={totalProgress} color="var(--neo-yellow)" />
-                </div>
-                <p className="sidebar-learning-stat">
-                  {completedPlaylistCount} of {savedPlaylists.length} playlists<br />completed
-                </p>
-              </>
-            ) : (
-              <div className="sidebar-no-progress">
-                <BarChart3 size={25} />
-                <strong>No progress yet</strong>
-                <span>Complete a video to see your learning progress.</span>
-              </div>
-            )}
+            {(() => {
+              const goalSec = dailyGoalMinutes * 60;
+              const todayPct = goalSec > 0
+                ? Math.min(100, Math.round((studyTelemetry.todaySeconds / goalSec) * 100))
+                : 0;
+              const ringPct = studyTelemetry.todaySeconds > 0 ? todayPct : totalProgress;
+              return (
+                <>
+                  <div className="circular-progress-container">
+                    <CircularProgress percent={ringPct} color="var(--accent-primary)" />
+                  </div>
+                  <p className="sidebar-learning-stat">
+                    {studyTelemetry.todaySeconds > 0 ? (
+                      <>
+                        <strong>{formatHumanDuration(studyTelemetry.todaySeconds)}</strong> / {dailyGoalMinutes}m goal
+                      </>
+                    ) : (
+                      <>
+                        {completedPlaylistCount} of {savedPlaylists.length} courses completed
+                      </>
+                    )}
+                  </p>
+                </>
+              );
+            })()}
           </div>
 
-          {/* ORGANIZE LEARN GROW Box */}
+          {/* Learning Ladder Quick Card */}
           <button
             type="button"
             className="sidebar-bottom-card"
@@ -746,16 +804,14 @@ function HomePage({ theme, onToggleTheme }) {
               setActiveNav("learning-ladder");
               setIsSidebarOpen(false);
             }}
-            aria-label="Organize your learning order"
+            aria-label="Open Learning Ladder"
           >
             <div className="sidebar-motto-stack">
-              <div className="sidebar-motto-word">ORGANIZE</div>
-              <div className="sidebar-motto-word">LEARN</div>
-              <div className="sidebar-motto-word">GROW</div>
+              <span className="sidebar-ladder-eyebrow">ROADMAP</span>
+              <div className="sidebar-motto-word">Learning Ladder</div>
+              <small>{learningLadderIds.length} courses sequenced</small>
             </div>
-            <div className="sidebar-motto-arrow">
-              →
-            </div>
+            <div className="sidebar-motto-arrow">→</div>
           </button>
         </aside>
 
@@ -781,6 +837,8 @@ function HomePage({ theme, onToggleTheme }) {
               favorites={favorites}
               openLecture={openLecture}
               onOpenStats={openPlaylistStats}
+              onOpenLecture={openLectureInPlaylist}
+              studyTelemetry={studyTelemetry}
               onViewAll={() => setActiveNav("playlists")}
             />
           )}
@@ -836,10 +894,27 @@ function HomePage({ theme, onToggleTheme }) {
               theme={theme}
               onToggleTheme={onToggleTheme}
               onLogout={logout}
+              dailyGoalMinutes={dailyGoalMinutes}
+              onChangeDailyGoal={updateDailyGoal}
             />
           )}
         </main>
       </div>
+      <CommandPalette
+        isOpen={isCommandOpen}
+        onClose={() => setIsCommandOpen(false)}
+        playlists={savedPlaylists}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onNavigateTab={(tab) => {
+          setActiveNav(tab);
+          setIsSidebarOpen(false);
+        }}
+        onOpenPlaylist={openSavedPlaylist}
+        onOpenLecture={openLectureInPlaylist}
+        onOpenStats={openPlaylistStats}
+        lastWatched={studyTelemetry.lastWatched}
+      />
     </div>
   );
 }
@@ -864,35 +939,47 @@ function HomeView({
   favorites,
   openLecture,
   onOpenStats,
+  onOpenLecture,
+  studyTelemetry,
   onViewAll,
 }) {
+  const resumeItem = studyTelemetry?.lastWatched;
+  const resumeSeconds = resumeItem
+    ? Math.floor(resumeItem.progress?.lastPosition || resumeItem.progress?.watchedSeconds || 0)
+    : 0;
+  const resumeDuration = resumeItem?.progress?.duration || 0;
+  const resumePct = resumeDuration > 0
+    ? Math.min(100, Math.round((resumeSeconds / resumeDuration) * 100))
+    : 0;
+
   return (
     <div className="home-view">
-      {/* Hero Section */}
+      {/* Studio Hero Section */}
       <section className="hero-section">
         <div className="hero-content">
-          <p className="hero-eyebrow">
-            YOUR STUDY SPACE —
-          </p>
+          <div className="hero-eyebrow-row">
+            <span className="hero-eyebrow">STUDY STUDIO</span>
+            {studyTelemetry?.streakDays > 0 && (
+              <span className="hero-streak-chip">
+                <Flame size={13} /> {studyTelemetry.streakDays} day streak
+              </span>
+            )}
+          </div>
           <h1 className="hero-title">
-            MAKE EVERY<br />LECTURE COUNT.
+            Quiet focus for<br />every YouTube course.
           </h1>
           <p className="hero-desc">
-            Bring in a YouTube playlist or video, pick up where you left off, and keep
-            your learning organised.
+            Import any YouTube playlist or lecture. Pick up at your exact second, log every
+            study sitting, and write timestamped notes without feed distractions.
           </p>
 
-          {/* Floating Add Playlist Card with Purple Tab */}
           <div className="hero-input-container">
-            <div className="hero-tab">
-              ADD PLAYLIST OR VIDEO
-            </div>
             <div className="hero-input-box">
               <div className="hero-input-row">
-                <Link2 size={18} className="hero-link-icon" />
+                <Link2 size={17} className="hero-link-icon" />
                 <input
                   type="text"
-                  placeholder="Paste a YouTube playlist or video link here..."
+                  placeholder="Paste a YouTube playlist or video URL..."
                   value={playlistInput}
                   onChange={(e) => setPlaylistInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -906,104 +993,79 @@ function HomeView({
                   className="hero-load-btn"
                 >
                   {isLoading ? (
-                    <Loader2 size={16} className="spin" />
+                    <Loader2 size={15} className="spin" />
                   ) : (
-                    <Plus size={16} />
+                    <Plus size={15} />
                   )}
                   {loadButtonText}
                 </button>
               </div>
               <div className="hero-badges">
-                <span className="hero-badge badge-yellow">
-                  <Zap size={13} fill="#000" /> No ads
-                </span>
-                <span className="hero-badge badge-green">
-                  <Lock size={13} /> Free to use
-                </span>
-                <span className="hero-badge badge-purple">
-                  <Users size={13} /> Built for learners
-                </span>
+                <span className="hero-badge">Zero Recommendations</span>
+                <span className="hero-badge">Timestamped Notes</span>
+                <span className="hero-badge">Session Telemetry</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Hand-Drawn Illustration Cards */}
-        <div className="hero-art-area">
-          <div className="hero-sunburst">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
-
-          <div className="hero-card hero-card-yt">
-            <div className="hero-card-header">
-              <div className="yt-brand">
-                <span className="yt-icon-box">
-                  <Play size={8} fill="#fff" color="#fff" />
+        {/* Right Studio Telemetry / Continue Studying Card */}
+        <div className="hero-studio-dock">
+          {resumeItem ? (
+            <div className="continue-dock-card">
+              <div className="continue-dock-head">
+                <span className="continue-eyebrow">CONTINUE STUDYING</span>
+                <span className="continue-course-tag">{getCourseLabel(resumeItem.playlist)}</span>
+              </div>
+              <p className="continue-playlist-name">{resumeItem.playlist.playlistTitle}</p>
+              <h2 className="continue-lecture-title">
+                {String(resumeItem.videoIndex + 1).padStart(2, "0")}. {resumeItem.video.title}
+              </h2>
+              <div className="continue-progress-meta">
+                <span>
+                  {formatWatchTime(resumeSeconds)}
+                  {resumeDuration > 0 ? ` / ${formatWatchTime(resumeDuration)}` : ""}
                 </span>
-                <span className="yt-title">YouTube</span>
+                <span>{resumePct}% watched</span>
               </div>
-              <span className="yt-popout">↗</span>
-            </div>
-            <div className="yt-rows">
-              <div className="yt-row">
-                <div className="yt-thumb"><Play size={7} fill="#fff" color="#fff" /></div>
-                <div className="yt-lines"><div className="yt-line-1"></div><div className="yt-line-2"></div></div>
+              <div className="progress-bar">
+                <div className="progress-bar-fill" style={{ width: `${resumePct}%` }} />
               </div>
-              <div className="yt-row">
-                <div className="yt-thumb"><Play size={7} fill="#fff" color="#fff" /></div>
-                <div className="yt-lines"><div className="yt-line-1"></div><div className="yt-line-2"></div></div>
-              </div>
-              <div className="yt-row">
-                <div className="yt-thumb"><Play size={7} fill="#fff" color="#fff" /></div>
-                <div className="yt-lines"><div className="yt-line-1"></div><div className="yt-line-2"></div></div>
-              </div>
-            </div>
-          </div>
-
-          <div className="hero-curved-arrow">
-            <svg width="45" height="35" viewBox="0 0 45 35" fill="none">
-              <path d="M5 26 C14 8, 30 6, 40 18" stroke="#000" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M33 18 L40 18 L38 11" stroke="#000" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-
-          <div className="hero-card hero-card-playlists">
-            <div className="hero-card-header">
-              <span className="playlists-title">MY PLAYLISTS</span>
-              <span className="playlists-arrow">→</span>
-            </div>
-            <div className="playlists-rows">
-              <div className="playlists-row">
-                <div className="row-badge">&lt;/&gt;</div>
-                <div className="row-content">
-                  <div className="row-lines"><div className="row-line-1"></div><div className="row-line-2"></div></div>
-                  <div className="row-progress"><div className="row-progress-fill fill-purple"></div></div>
-                </div>
-              </div>
-              <div className="playlists-row">
-                <div className="row-badge badge-brain">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M4 2h8v2H4zM2 4h12v4H2zM2 8h4v6H2zM10 8h4v6h-4zM6 8h4v4H6z" />
-                  </svg>
-                </div>
-                <div className="row-content">
-                  <div className="row-lines"><div className="row-line-1"></div><div className="row-line-2"></div></div>
-                  <div className="row-progress"><div className="row-progress-fill fill-teal"></div></div>
-                </div>
-              </div>
-              <div className="playlists-row">
-                <div className="row-badge badge-chart">
-                  <BarChart3 size={11} />
-                </div>
-                <div className="row-content">
-                  <div className="row-lines"><div className="row-line-1"></div><div className="row-line-2"></div></div>
-                  <div className="row-progress"><div className="row-progress-fill fill-coral"></div></div>
-                </div>
+              <div className="continue-dock-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => onOpenLecture(resumeItem.playlist, resumeItem.videoIndex)}
+                >
+                  <Play size={14} fill="currentColor" /> Resume Lecture
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onOpenStats(resumeItem.playlist.playlistId, resumeItem.videoIndex)}
+                >
+                  <BarChart3 size={14} /> Stats
+                </button>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="continue-dock-card is-empty">
+              <div className="continue-dock-head">
+                <span className="continue-eyebrow">WORKSPACE READY</span>
+                <span className="continue-course-tag">⌘K</span>
+              </div>
+              <h2 className="continue-lecture-title">Start your first distraction-free session</h2>
+              <p className="continue-empty-copy">
+                Paste any YouTube playlist link on the left, save it to your shelf, and your resume
+                position plus study history will appear right here.
+              </p>
+              <div className="continue-empty-pills">
+                <span>Playback Speed 1x–2x</span>
+                <span>Focus Mode</span>
+                <span>Cloud Sync</span>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -1040,12 +1102,7 @@ function HomeView({
         <section className="recently-added">
           <div className="section-header-brutal">
             <div className="section-title-wrapper">
-              <span className="burst-rays">
-                <span>\</span>
-                <span>—</span>
-                <span>/</span>
-              </span>
-              <h2>RECENTLY ADDED</h2>
+              <h2>Recently Added</h2>
             </div>
             <div className="section-divider-line"></div>
             <button className="view-all-btn" type="button" onClick={onViewAll}>
@@ -1083,141 +1140,138 @@ function PlaylistCard({ playlist, progress, isFav, onOpen, onDelete, onToggleFav
   const courseLabel = getCourseLabel(playlist);
   const cardConfigs = [
     {
-      name: "pink",
-      bg: "#ff7782",
-      badgeCount: "150 videos",
-      author: playlist.channelTitle || "Striver",
-      progressColor: "#7c69ef",
-      showWaves: true,
+      name: "vermilion",
+      accent: "#E04626",
+      surface: "linear-gradient(135deg, #271E1B 0%, #3E241C 100%)",
+      author: playlist.channelTitle || "YouTube Course",
+      progressColor: "#E04626",
     },
     {
-      name: "green",
-      bg: "#4ecdc4",
-      badgeCount: "120 videos",
-      author: playlist.channelTitle || "Apna College",
-      progressColor: "#4ecdc4",
-      showWaves: false,
+      name: "sage",
+      accent: "#2C8A63",
+      surface: "linear-gradient(135deg, #192420 0%, #20372E 100%)",
+      author: playlist.channelTitle || "YouTube Course",
+      progressColor: "#2C8A63",
     },
     {
-      name: "purple",
-      bg: "#b8a9e8",
-      badgeCount: "80 videos",
-      author: playlist.channelTitle || "freeCodeCamp",
-      progressColor: "#ff6b6b",
-      showWaves: false,
+      name: "amber",
+      accent: "#D98A16",
+      surface: "linear-gradient(135deg, #252018 0%, #3B2E1B 100%)",
+      author: playlist.channelTitle || "YouTube Course",
+      progressColor: "#D98A16",
+    },
+    {
+      name: "graphite",
+      accent: "#7B7468",
+      surface: "linear-gradient(135deg, #1B1A18 0%, #2E2B26 100%)",
+      author: playlist.channelTitle || "YouTube Course",
+      progressColor: "#141311",
     },
   ];
   const config = cardConfigs[index % cardConfigs.length];
   const videoCount = playlist.sourceType === "video"
-    ? "1 video"
-    : playlist.videos?.length > 0
-      ? `${playlist.videos.length} videos`
-      : config.badgeCount;
+    ? "1 lecture"
+    : `${playlist.videos?.length || 0} lectures`;
 
   return (
     <div className={`playlist-card card-theme-${config.name}`}>
       <div
         className="playlist-card-thumb"
-        style={{ background: config.bg }}
+        style={{ background: config.surface }}
         onClick={onOpen}
       >
-        <span className="card-video-pill">
-          {videoCount}
-        </span>
-
-        {/* 3-dots action button top right */}
-        <div className="card-top-actions">
-          <button
-            type="button"
-            className="card-more-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsActionMenuOpen((isOpen) => !isOpen);
-            }}
-            aria-label="Open playlist actions"
-            aria-expanded={isActionMenuOpen}
-            aria-haspopup="menu"
-            title="Playlist actions"
-          >
-            <EllipsisVertical size={17} aria-hidden="true" />
-          </button>
-          {isActionMenuOpen && (
-            <div
-              className="card-action-menu"
-              role="menu"
-              aria-label={`Actions for ${playlist.playlistTitle}`}
-              onClick={(e) => e.stopPropagation()}
+        <div className="card-thumb-top">
+          <span className="card-video-pill">{videoCount}</span>
+          <div className="card-top-actions">
+            <button
+              type="button"
+              className="card-more-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsActionMenuOpen((isOpen) => !isOpen);
+              }}
+              aria-label="Open playlist actions"
+              aria-expanded={isActionMenuOpen}
+              aria-haspopup="menu"
+              title="Playlist actions"
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setIsActionMenuOpen(false);
-                  onOpen();
-                }}
+              <EllipsisVertical size={16} aria-hidden="true" />
+            </button>
+            {isActionMenuOpen && (
+              <div
+                className="card-action-menu"
+                role="menu"
+                aria-label={`Actions for ${playlist.playlistTitle}`}
+                onClick={(e) => e.stopPropagation()}
               >
-                Open playlist
-              </button>
-              {onOpenStats && (
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     setIsActionMenuOpen(false);
-                    onOpenStats();
+                    onOpen();
                   }}
                 >
-                  View stats
+                  Open playlist
                 </button>
-              )}
+                {onOpenStats && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsActionMenuOpen(false);
+                      onOpenStats();
+                    }}
+                  >
+                    View stats
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onToggleFav();
+                    setIsActionMenuOpen(false);
+                  }}
+                >
+                  {isFav ? "Remove from favorites" : "Add to favorites"}
+                </button>
+              </div>
+            )}
+            {onDelete && (
               <button
                 type="button"
-                role="menuitem"
-                onClick={() => {
-                  onToggleFav();
-                  setIsActionMenuOpen(false);
+                className="card-delete-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
                 }}
+                title="Remove from library"
+                aria-label={`Remove ${playlist.playlistTitle} from library`}
               >
-                {isFav ? "Remove from favorites" : "Add to favorites"}
+                <Trash2 size={14} />
               </button>
-            </div>
-          )}
-          {onDelete && <button
-            type="button"
-            className="card-delete-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-            title="Remove from library"
-            aria-label={`Remove ${playlist.playlistTitle} from library`}
-          >
-            <Trash2 size={14} />
-          </button>}
+            )}
+          </div>
         </div>
 
-        {/* Center Artwork */}
         <div className="card-center-art">
-          <span className={cx("card-course-label", courseLabel.length > 5 && "is-long")}>
+          <span
+            className={cx("card-course-label", courseLabel.length > 5 && "is-long")}
+            style={{ borderColor: config.accent }}
+          >
             {courseLabel}
           </span>
         </div>
 
-        {/* Contour wavy lines on pink card */}
-        {config.showWaves && (
-          <div className="card-waves">
-            <svg viewBox="0 0 120 60" fill="none">
-              <path d="M0 30 C30 10, 60 40, 90 20 C105 10, 115 25, 120 30" stroke="#000" strokeWidth="1.5" />
-              <path d="M0 42 C30 22, 60 52, 90 32 C105 22, 115 37, 120 42" stroke="#000" strokeWidth="1.5" />
-              <path d="M0 54 C30 34, 60 64, 90 44 C105 34, 115 49, 120 54" stroke="#000" strokeWidth="1.5" />
-            </svg>
-          </div>
-        )}
+        <div className="card-thumb-bar" style={{ background: config.accent }} />
       </div>
 
-      <div className="playlist-card-body" onClick={onOpen}>
-        <h3 className="playlist-card-title">{playlist.playlistTitle}</h3>
-        <p className="playlist-card-author">{playlist.channelTitle || config.author}</p>
+      <div className="playlist-card-body">
+        <div className="playlist-card-click" onClick={onOpen}>
+          <h3 className="playlist-card-title">{playlist.playlistTitle}</h3>
+          <p className="playlist-card-author">{playlist.channelTitle || config.author}</p>
+        </div>
         <div className="playlist-card-progress-row">
           <div className="progress-bar-track">
             <div
@@ -1229,6 +1283,16 @@ function PlaylistCard({ playlist, progress, isFav, onOpen, onDelete, onToggleFav
             />
           </div>
           <span className="progress-pct-text">{progress.percent}%</span>
+        </div>
+        <div className="playlist-card-footer">
+          <button type="button" className="card-footer-btn is-primary" onClick={onOpen}>
+            <Play size={12} fill="currentColor" /> {progress.done > 0 ? "Resume" : "Start"}
+          </button>
+          {onOpenStats && (
+            <button type="button" className="card-footer-btn" onClick={onOpenStats}>
+              <BarChart3 size={12} /> Stats
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -1396,22 +1460,22 @@ function ProgressView({ playlists, totalProgress, completedCount, onOpenStats })
       </div>
       <div className="progress-overview">
         <div className="progress-stat-card card-accent-green">
-          <CircularProgress percent={totalProgress} size={100} color="var(--play-green)" />
+          <CircularProgress percent={totalProgress} size={100} color="var(--accent-sage)" />
           <div>
             <h3>Overall Progress</h3>
             <p>{totalDone} of {totalVideos} videos completed</p>
           </div>
         </div>
-        <div className="progress-stat-card stat-mini card-accent-blue">
-          <div className="stat-number color-blue">{playlists.length}</div>
+        <div className="progress-stat-card stat-mini card-accent-vermilion">
+          <div className="stat-number color-vermilion">{playlists.length}</div>
           <p>Total Playlists</p>
         </div>
         <div className="progress-stat-card stat-mini card-accent-green">
           <div className="stat-number color-green">{completedCount}</div>
           <p>Completed</p>
         </div>
-        <div className="progress-stat-card stat-mini card-accent-yellow">
-          <div className="stat-number color-yellow">{countAllNotes()}</div>
+        <div className="progress-stat-card stat-mini card-accent-amber">
+          <div className="stat-number color-amber">{countAllNotes()}</div>
           <p>Notes Taken</p>
         </div>
       </div>
@@ -1420,7 +1484,7 @@ function ProgressView({ playlists, totalProgress, completedCount, onOpenStats })
           <h2>Per Playlist</h2>
           {playlists.map((pl, idx) => {
             const prog = getPlaylistProgress(pl);
-            const fillColors = ["var(--play-blue)", "var(--play-green)", "var(--play-yellow)", "var(--accent-pink)"];
+            const fillColors = ["var(--accent-primary)", "var(--accent-sage)", "var(--accent-amber)", "var(--ink-primary)"];
             return (
               <div key={pl.playlistId} className="progress-row">
                 <span className="progress-row-title">{pl.playlistTitle}</span>
@@ -1605,12 +1669,13 @@ function LearningLadderView({ playlists, ladderIds, onChange }) {
 }
 
 /* ─── SETTINGS VIEW ─── */
-function SettingsView({ user, theme, onToggleTheme, onLogout }) {
+function SettingsView({ user, theme, onToggleTheme, onLogout, dailyGoalMinutes, onChangeDailyGoal }) {
+  const goalOptions = [20, 30, 45, 60, 90, 120];
   return (
     <div className="view-container">
       <div className="view-header">
         <h1>Settings</h1>
-        <p className="view-desc">Manage your preferences</p>
+        <p className="view-desc">Manage your studio preferences, study goal, and account</p>
       </div>
       <div className="settings-grid">
         <div className="settings-card">
@@ -1621,12 +1686,30 @@ function SettingsView({ user, theme, onToggleTheme, onLogout }) {
           </div>
         </div>
         <div className="settings-card">
+          <h3>Daily Study Goal</h3>
+          <div className="settings-row settings-row-stack">
+            <span>Target focus time per day</span>
+            <div className="goal-pills-row">
+              {goalOptions.map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  className={cx("goal-pill-btn", dailyGoalMinutes === mins && "is-active")}
+                  onClick={() => onChangeDailyGoal(mins)}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="settings-card">
           <h3>Appearance</h3>
           <div className="settings-row">
             <span>Theme</span>
             <button className="btn btn-secondary" onClick={onToggleTheme}>
               {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-              {theme === "dark" ? "Light Mode" : "Dark Mode"}
+              {theme === "dark" ? "Warm Paper Light" : "Obsidian Dark"}
             </button>
           </div>
         </div>
@@ -1661,21 +1744,20 @@ function ThemeToggle({ theme, onToggle }) {
 }
 
 /* ─── Shared: CircularProgress ─── */
-function CircularProgress({ percent = 0, size = 80, color = "#f5d547" }) {
-  const strokeWidth = 8;
+function CircularProgress({ percent = 0, size = 80, color = "var(--accent-primary)" }) {
+  const strokeWidth = 7;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (percent / 100) * circumference;
   return (
     <div className="circular-progress" style={{ width: size, height: size }}>
       <svg width={size} height={size}>
-        {/* Background track circle with black border */}
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#e0ded6"
+          stroke="var(--track-bg)"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -1683,20 +1765,11 @@ function CircularProgress({ percent = 0, size = 80, color = "#f5d547" }) {
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#000000"
-          strokeWidth="1.5"
-        />
-        {/* Progress arc in vibrant yellow */}
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
           stroke={color}
-          strokeWidth={strokeWidth - 1}
+          strokeWidth={strokeWidth}
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          strokeLinecap="butt"
+          strokeLinecap="round"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           style={{ transition: "stroke-dashoffset 0.6s ease" }}
         />
@@ -1749,6 +1822,25 @@ function LectureResults({ playlist, visible, onOpen }) {
   );
 }
 
+function parseNoteTimestamps(text) {
+  const regex = /\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]/g;
+  const matches = [];
+  const seen = new Set();
+  let match;
+  while ((match = regex.exec(text || "")) !== null) {
+    const label = match[0].slice(1, -1);
+    const hours = match[1] ? Number(match[1]) : 0;
+    const mins = Number(match[2]);
+    const secs = Number(match[3]);
+    const total = hours * 3600 + mins * 60 + secs;
+    if (!seen.has(total)) {
+      seen.add(total);
+      matches.push({ label, seconds: total });
+    }
+  }
+  return matches;
+}
+
 /* ═══════════════════════════════════════════════
    PLAYER PAGE
    ═══════════════════════════════════════════════ */
@@ -1758,6 +1850,7 @@ function PlayerPage({ theme, onToggleTheme }) {
   const playlistData = useMemo(() => getCurrentPlaylist(), []);
   const videos = playlistData?.videos || [];
   const playlistId = playlistData?.playlistId;
+  const playerHandleRef = useRef(null);
   const [currentIndex, setCurrentIndex] = useState(() => {
     const rawIndex = Number.parseInt(searchParams.get("index") || "0", 10);
     return Number.isInteger(rawIndex) && rawIndex >= 0 ? rawIndex : 0;
@@ -1772,12 +1865,17 @@ function PlayerPage({ theme, onToggleTheme }) {
     message: "",
   });
   const [noteText, setNoteText] = useState("");
+  const [noteSavedFeedback, setNoteSavedFeedback] = useState("");
   const [videoWatchProgress, setVideoWatchProgress] = useState({
     watchedSeconds: 0,
     duration: 0,
   });
   const [videoDurations, setVideoDurations] = useState({});
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [isFocusMode, setIsFocusMode] = useState(false);
+  const [autoAdvance, setAutoAdvance] = useState(true);
   const activeVideoId = videos[currentIndex]?.videoId;
+  const noteTimestamps = useMemo(() => parseNoteTimestamps(noteText), [noteText]);
   const initialStartSeconds = useMemo(() => {
     if (!activeVideoId) return 0;
     const isDone = (completedData[playlistId] || []).includes(currentIndex);
@@ -1787,6 +1885,20 @@ function PlayerPage({ theme, onToggleTheme }) {
     if (saved.duration > 0 && pos >= saved.duration - 2) return 0;
     return pos;
   }, [activeVideoId]);
+
+  useEffect(() => {
+    function handlePlayerKey(e) {
+      if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "TEXTAREA") {
+        return;
+      }
+      if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setIsFocusMode((prev) => !prev);
+      }
+    }
+    window.addEventListener("keydown", handlePlayerKey);
+    return () => window.removeEventListener("keydown", handlePlayerKey);
+  }, []);
 
   useEffect(() => {
     if (videos.length === 0) return;
@@ -1882,8 +1994,46 @@ function PlayerPage({ theme, onToggleTheme }) {
 
   function handleNoteSave() {
     setNoteForVideo(playlistId, currentIndex, noteText);
-    setDoubtResponse({ tone: "success", message: "Note saved!" });
-    setTimeout(() => setDoubtResponse({ tone: "muted", message: "" }), 2000);
+    setNoteSavedFeedback("Saved");
+    window.setTimeout(() => setNoteSavedFeedback(""), 1800);
+  }
+
+  function insertTimestampIntoNote() {
+    const liveSeconds = Number(playerHandleRef.current?.getCurrentTime?.());
+    const seconds = Number.isFinite(liveSeconds) && liveSeconds >= 0
+      ? liveSeconds
+      : videoWatchProgress.lastPosition || videoWatchProgress.watchedSeconds || 0;
+    const stamp = `[${formatClockSeconds(seconds)}] `;
+    setNoteText((prev) => {
+      if (!prev.trim()) return stamp;
+      const needsNewline = !prev.endsWith("\n");
+      return `${prev}${needsNewline ? "\n" : ""}${stamp}`;
+    });
+  }
+
+  function seekPlayerTo(seconds) {
+    try {
+      playerHandleRef.current?.seekTo?.(seconds, true);
+      playerHandleRef.current?.playVideo?.();
+    } catch {
+      // Ignore if iframe isn't ready yet
+    }
+  }
+
+  function handlePlaybackEnded() {
+    if (!isCurrentComplete) {
+      const nextCompleted = [...completed, currentIndex];
+      setCompletedData(setCompletedForPlaylist(playlistId, nextCompleted));
+      setVideoProgress(
+        activeVideoId,
+        videoWatchProgress.duration,
+        videoWatchProgress.duration,
+        { replace: true, markComplete: true, flush: true },
+      );
+    }
+    if (autoAdvance && currentIndex + 1 < videos.length) {
+      selectVideo(currentIndex + 1);
+    }
   }
 
   function handleVideoProgress(currentTime, duration, meta = {}) {
@@ -1914,8 +2064,8 @@ function PlayerPage({ theme, onToggleTheme }) {
   }
 
   return (
-    <div className={cx("player-shell", !hasPlaylistQueue && "is-single-video")}>
-      {hasPlaylistQueue && <aside className="player-sidebar">
+    <div className={cx("player-shell", (!hasPlaylistQueue || isFocusMode) && "is-single-video")}>
+      {hasPlaylistQueue && !isFocusMode && <aside className="player-sidebar">
         <div className="player-sidebar-head">
           <div>
             <p className="section-eyebrow">NOW STUDYING</p>
@@ -1966,11 +2116,82 @@ function PlayerPage({ theme, onToggleTheme }) {
       </aside>}
       <main className="player-main">
         <header className="player-topbar">
-          <button type="button" className="back-link" onClick={closePlayer}>
-            <ArrowLeft size={17} />
-            Library
-          </button>
+          <div className="player-topbar-left">
+            <button type="button" className="back-link" onClick={closePlayer}>
+              <ArrowLeft size={16} />
+              Library
+            </button>
+            {hasPlaylistQueue && (
+              <div className="player-nav-group">
+                <button
+                  type="button"
+                  className="player-ctrl-btn"
+                  onClick={() => selectVideo(Math.max(0, currentIndex - 1))}
+                  disabled={currentIndex === 0}
+                  title="Previous lecture"
+                >
+                  <SkipBack size={14} /> Prev
+                </button>
+                <button
+                  type="button"
+                  className="player-ctrl-btn"
+                  onClick={() => selectVideo(Math.min(videos.length - 1, currentIndex + 1))}
+                  disabled={currentIndex >= videos.length - 1}
+                  title="Next lecture"
+                >
+                  Next <SkipForward size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="player-actions">
+            <div className="player-speed-group" role="group" aria-label="Playback speed">
+              <Gauge size={13} className="speed-icon" />
+              {[1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  className={cx("speed-chip", playbackRate === rate && "is-active")}
+                  onClick={() => setPlaybackRate(rate)}
+                >
+                  {rate}x
+                </button>
+              ))}
+            </div>
+
+            {hasPlaylistQueue && (
+              <button
+                type="button"
+                className={cx("player-ctrl-btn", autoAdvance && "is-toggled")}
+                onClick={() => setAutoAdvance((v) => !v)}
+                title="Automatically advance to next lecture when finished"
+              >
+                Auto-next: {autoAdvance ? "On" : "Off"}
+              </button>
+            )}
+
+            {hasPlaylistQueue && (
+              <button
+                type="button"
+                className={cx("player-ctrl-btn", isFocusMode && "is-toggled")}
+                onClick={() => setIsFocusMode((v) => !v)}
+                title="Toggle Focus Mode (F)"
+              >
+                {isFocusMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                {isFocusMode ? "Show Queue" : "Focus"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="player-ctrl-btn"
+              onClick={() => navigate(`/stats/${encodeURIComponent(playlistId)}?lecture=${currentIndex}`)}
+              title="Open lecture & playlist stats"
+            >
+              <BarChart3 size={14} /> Stats
+            </button>
+
             <button
               type="button"
               onClick={toggleComplete}
@@ -1979,16 +2200,17 @@ function PlayerPage({ theme, onToggleTheme }) {
                 isCurrentComplete ? "btn-ghost is-done" : "btn-3d-green",
               )}
             >
-              <Check size={16} />
-              {isCurrentComplete ? "Mark incomplete" : "Mark complete"}
+              <Check size={15} />
+              {isCurrentComplete ? "Completed" : "Mark complete"}
             </button>
+
             <button
               type="button"
               onClick={closePlayer}
               className="icon-button"
               aria-label="Close player"
             >
-              <X size={19} />
+              <X size={18} />
             </button>
           </div>
         </header>
@@ -1996,7 +2218,7 @@ function PlayerPage({ theme, onToggleTheme }) {
           <div className="watch-heading">
             <div>
           <p className="section-eyebrow">
-            LECTURE {String(currentIndex + 1).padStart(2, "0")}
+            LECTURE {String(currentIndex + 1).padStart(2, "0")} OF {String(videos.length).padStart(2, "0")}
           </p>
           <h2>{currentVideo?.title || "Loading…"}</h2>
             </div>
@@ -2017,6 +2239,9 @@ function PlayerPage({ theme, onToggleTheme }) {
                 video={currentVideo}
                 onProgress={handleVideoProgress}
                 startSeconds={initialStartSeconds}
+                playbackRate={playbackRate}
+                onEnded={handlePlaybackEnded}
+                playerHandleRef={playerHandleRef}
               />
             )}
           </div>
@@ -2024,14 +2249,40 @@ function PlayerPage({ theme, onToggleTheme }) {
         <div className="player-study-scroll">
           {/* Notes area */}
           <section className="note-area">
-            <div className="note-area-header">
-              <NotebookPen size={18} />
-              <strong>Lecture Notes</strong>
+            <div className="note-area-head-row">
+              <div className="note-area-header">
+                <NotebookPen size={17} />
+                <strong>Lecture Notes</strong>
+                {noteSavedFeedback && <span className="note-saved-pill">{noteSavedFeedback}</span>}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={insertTimestampIntoNote}
+                title="Insert current lecture timestamp into note"
+              >
+                <Clock size={13} /> Insert @ {formatClockSeconds(videoWatchProgress.lastPosition || videoWatchProgress.watchedSeconds || 0)}
+              </button>
             </div>
+            {noteTimestamps.length > 0 && (
+              <div className="note-timestamps-bar">
+                <span>Jump to note timestamps:</span>
+                {noteTimestamps.map((ts) => (
+                  <button
+                    key={ts.seconds}
+                    type="button"
+                    className="note-ts-chip"
+                    onClick={() => seekPlayerTo(ts.seconds)}
+                  >
+                    <Play size={10} fill="currentColor" /> {ts.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <textarea
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Write your notes for this lecture..."
+              placeholder="Write your notes here... Use Insert @ timestamp or type [10:26] to create clickable jump links."
               className="note-textarea"
             />
             <button type="button" className="btn btn-3d-yellow" onClick={handleNoteSave}>
@@ -2113,10 +2364,23 @@ function loadYouTubeApi() {
   return youTubeApiPromise;
 }
 
-function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
+function YouTubeStudyPlayer({ video, onProgress, startSeconds, playbackRate = 1, onEnded, playerHandleRef }) {
   const mountRef = useRef(null);
+  const localPlayerRef = useRef(null);
   const onProgressRef = useRef(onProgress);
+  const onEndedRef = useRef(onEnded);
+  const playbackRateRef = useRef(playbackRate);
   onProgressRef.current = onProgress;
+  onEndedRef.current = onEnded;
+  playbackRateRef.current = playbackRate;
+
+  useEffect(() => {
+    try {
+      localPlayerRef.current?.setPlaybackRate?.(playbackRate);
+    } catch {
+      // Ignore if player isn't initialized yet
+    }
+  }, [playbackRate]);
 
   useEffect(() => {
     let player;
@@ -2131,6 +2395,11 @@ function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
     });
 
     const reportReady = () => {
+      try {
+        player?.setPlaybackRate?.(playbackRateRef.current);
+      } catch {
+        // Ignore rate setting failures before playback
+      }
       const { duration, currentTime } = getSnapshot();
       if (duration > 0) {
         onProgressRef.current(currentTime, duration, { event: "ready", deltaSeconds: 0, flush: false });
@@ -2155,6 +2424,11 @@ function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
 
     const startTracking = () => {
       window.clearInterval(intervalId);
+      try {
+        player?.setPlaybackRate?.(playbackRateRef.current);
+      } catch {
+        // Ignore
+      }
       isPlaying = true;
       lastTickAt = Date.now();
       intervalId = window.setInterval(() => emitTick(false), 1000);
@@ -2188,12 +2462,16 @@ function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
             onReady: reportReady,
             onStateChange: (event) => {
               if (event.data === YT.PlayerState.PLAYING) startTracking();
-              if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
+              if (event.data === YT.PlayerState.PAUSED) stopTracking();
+              if (event.data === YT.PlayerState.ENDED) {
                 stopTracking();
+                onEndedRef.current?.();
               }
             },
           },
         });
+        localPlayerRef.current = player;
+        if (playerHandleRef) playerHandleRef.current = player;
       })
       .catch(() => {});
 
@@ -2202,6 +2480,8 @@ function YouTubeStudyPlayer({ video, onProgress, startSeconds }) {
       if (isPlaying) stopTracking();
       isDisposed = true;
       window.clearInterval(intervalId);
+      if (playerHandleRef) playerHandleRef.current = null;
+      localPlayerRef.current = null;
       player?.destroy?.();
     };
   }, [video.videoId]);
@@ -2214,9 +2494,7 @@ function EmptyPlayerState({ onBack, theme, onToggleTheme }) {
     <div className="empty-player">
       <div className="empty-player-bar">
         <a className="sidebar-brand" href="/">
-          <span className="sidebar-brand-icon">
-            <Play size={16} fill="#fff" />
-          </span>
+          <BrandMark size={28} />
           <span>StudyShelf</span>
         </a>
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
