@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
+  Bookmark,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,7 +14,6 @@ import {
   Eye,
   EyeOff,
   Flame,
-  Gauge,
   Heart,
   Home,
   Link2,
@@ -37,6 +37,7 @@ import {
   SkipForward,
   Sun,
   Target,
+  Timer,
   Trash2,
   User,
   X,
@@ -81,6 +82,8 @@ import {
   getDailyGoalMinutes,
   setDailyGoalMinutes,
   getStudyTelemetry,
+  addVideoBookmark,
+  removeVideoBookmark,
 } from "./utils/storage";
 import { useAuth } from "./auth.jsx";
 import { formatClockSeconds, getCourseLabel } from "./utils/formatters";
@@ -88,6 +91,7 @@ import BrandMark from "./components/BrandMark.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
 import ProfileView from "./components/ProfileView.jsx";
 import PlaylistStatsPage from "./components/PlaylistStatsPage.jsx";
+import StudioVideoPlayer from "./components/StudioVideoPlayer.jsx";
 
 const cx = (...classes) => classes.filter(Boolean).join(" ");
 const THEME_KEY = "lecture-viewer-theme";
@@ -1873,7 +1877,13 @@ function PlayerPage({ theme, onToggleTheme }) {
   const [videoDurations, setVideoDurations] = useState({});
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFocusMode, setIsFocusMode] = useState(false);
+  const [isDimmed, setIsDimmed] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
+  const [bookmarks, setBookmarks] = useState([]);
+  const [bookmarkLabel, setBookmarkLabel] = useState("");
+  const [pomoMinutes, setPomoMinutes] = useState(25);
+  const [pomoSecondsLeft, setPomoSecondsLeft] = useState(25 * 60);
+  const [pomoRunning, setPomoRunning] = useState(false);
   const activeVideoId = videos[currentIndex]?.videoId;
   const noteTimestamps = useMemo(() => parseNoteTimestamps(noteText), [noteText]);
   const initialStartSeconds = useMemo(() => {
@@ -1928,8 +1938,24 @@ function PlayerPage({ theme, onToggleTheme }) {
   }, [currentIndex, playlistId]);
 
   useEffect(() => {
-    setVideoWatchProgress(getVideoProgress(activeVideoId));
+    const progress = getVideoProgress(activeVideoId);
+    setVideoWatchProgress(progress);
+    setBookmarks(progress.bookmarks || []);
   }, [activeVideoId]);
+
+  useEffect(() => {
+    if (!pomoRunning) return;
+    const id = window.setInterval(() => {
+      setPomoSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setPomoRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pomoRunning]);
 
   if (!playlistData)
     return (
@@ -2020,6 +2046,35 @@ function PlayerPage({ theme, onToggleTheme }) {
     }
   }
 
+  function handleAddBookmark(timeSeconds, customLabel) {
+    if (!activeVideoId) return;
+    const label = (customLabel ?? bookmarkLabel).trim() || `Pin @ ${formatClockSeconds(timeSeconds)}`;
+    const next = addVideoBookmark(activeVideoId, { time: timeSeconds, label });
+    setBookmarks(next);
+    if (!customLabel) setBookmarkLabel("");
+  }
+
+  function handleRemoveBookmark(bookmarkId) {
+    if (!activeVideoId) return;
+    setBookmarks(removeVideoBookmark(activeVideoId, bookmarkId));
+  }
+
+  function togglePomodoro() {
+    if (pomoSecondsLeft === 0) {
+      setPomoSecondsLeft(pomoMinutes * 60);
+      setPomoRunning(true);
+      return;
+    }
+    setPomoRunning((r) => !r);
+  }
+
+  function cyclePomodoroLength() {
+    const nextMins = pomoMinutes === 25 ? 50 : 25;
+    setPomoRunning(false);
+    setPomoMinutes(nextMins);
+    setPomoSecondsLeft(nextMins * 60);
+  }
+
   function handlePlaybackEnded() {
     if (!isCurrentComplete) {
       const nextCompleted = [...completed, currentIndex];
@@ -2064,7 +2119,15 @@ function PlayerPage({ theme, onToggleTheme }) {
   }
 
   return (
-    <div className={cx("player-shell", (!hasPlaylistQueue || isFocusMode) && "is-single-video")}>
+    <div className={cx("player-shell", (!hasPlaylistQueue || isFocusMode) && "is-single-video", isDimmed && "is-dimmed")}>
+      {isDimmed && (
+        <button
+          type="button"
+          className="cinema-dim-backdrop"
+          onClick={() => setIsDimmed(false)}
+          aria-label="Restore workspace lights"
+        />
+      )}
       {hasPlaylistQueue && !isFocusMode && <aside className="player-sidebar">
         <div className="player-sidebar-head">
           <div>
@@ -2146,18 +2209,24 @@ function PlayerPage({ theme, onToggleTheme }) {
           </div>
 
           <div className="player-actions">
-            <div className="player-speed-group" role="group" aria-label="Playback speed">
-              <Gauge size={13} className="speed-icon" />
-              {[1, 1.25, 1.5, 1.75, 2].map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  className={cx("speed-chip", playbackRate === rate && "is-active")}
-                  onClick={() => setPlaybackRate(rate)}
-                >
-                  {rate}x
-                </button>
-              ))}
+            {/* Pomodoro Focus Timer */}
+            <div className="player-pomo-pill" title="Click time to start/pause focus timer">
+              <button
+                type="button"
+                className={cx("pomo-toggle-btn", pomoRunning && "is-running")}
+                onClick={togglePomodoro}
+              >
+                <Timer size={13} />
+                <span>{formatClockSeconds(pomoSecondsLeft)}</span>
+              </button>
+              <button
+                type="button"
+                className="pomo-preset-btn"
+                onClick={cyclePomodoroLength}
+                title="Switch 25m / 50m focus timer"
+              >
+                {pomoMinutes}m
+              </button>
             </div>
 
             {hasPlaylistQueue && (
@@ -2233,20 +2302,83 @@ function PlayerPage({ theme, onToggleTheme }) {
               <span className="video-watch-percent">{watchedPercent}% watched</span>
             </div>
           </div>
-          <div className="video-frame">
+          <div className="video-frame-studio">
             {currentVideo && (
-              <YouTubeStudyPlayer
+              <StudioVideoPlayer
                 video={currentVideo}
-                onProgress={handleVideoProgress}
+                lectureNumberLabel={`LECTURE ${String(currentIndex + 1).padStart(2, "0")}`}
                 startSeconds={initialStartSeconds}
                 playbackRate={playbackRate}
+                onPlaybackRateChange={setPlaybackRate}
+                onProgress={handleVideoProgress}
                 onEnded={handlePlaybackEnded}
+                bookmarks={bookmarks}
+                noteTimestamps={noteTimestamps}
+                onAddBookmark={(sec) => handleAddBookmark(sec)}
+                isDimmed={isDimmed}
+                onToggleDim={() => setIsDimmed((v) => !v)}
                 playerHandleRef={playerHandleRef}
               />
             )}
           </div>
         </section>
         <div className="player-study-scroll">
+          {/* Pinned Lecture Bookmarks */}
+          <section className="bookmarks-strip-card">
+            <div className="bookmarks-strip-head">
+              <div className="note-area-header">
+                <Bookmark size={16} />
+                <strong>Lecture Bookmarks ({bookmarks.length})</strong>
+              </div>
+              <form
+                className="bookmark-add-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const cur = Number(playerHandleRef.current?.getCurrentTime?.()) || videoWatchProgress.lastPosition || 0;
+                  handleAddBookmark(cur, bookmarkLabel);
+                }}
+              >
+                <input
+                  type="text"
+                  value={bookmarkLabel}
+                  onChange={(e) => setBookmarkLabel(e.target.value)}
+                  placeholder="Label this moment (optional)..."
+                  aria-label="Bookmark label"
+                />
+                <button type="submit" className="btn btn-secondary btn-compact">
+                  <Plus size={13} /> Pin @ {formatClockSeconds(Number(playerHandleRef.current?.getCurrentTime?.()) || videoWatchProgress.lastPosition || 0)}
+                </button>
+              </form>
+            </div>
+            {bookmarks.length > 0 ? (
+              <div className="bookmarks-chip-list">
+                {bookmarks.map((bm) => (
+                  <div key={bm.id} className="bookmark-chip">
+                    <button
+                      type="button"
+                      className="bookmark-chip-jump"
+                      onClick={() => seekPlayerTo(bm.time)}
+                    >
+                      <span>{formatClockSeconds(bm.time)}</span>
+                      <strong>{bm.label}</strong>
+                    </button>
+                    <button
+                      type="button"
+                      className="bookmark-chip-del"
+                      onClick={() => handleRemoveBookmark(bm.id)}
+                      aria-label={`Remove bookmark ${bm.label}`}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="bookmarks-empty-hint">
+                Press <kbd>P</kbd> or click Pin while watching to mark tricky concepts, code demos, or exam tips directly on the timeline.
+              </p>
+            )}
+          </section>
           {/* Notes area */}
           <section className="note-area">
             <div className="note-area-head-row">
@@ -2336,157 +2468,6 @@ function PlayerPage({ theme, onToggleTheme }) {
       </main>
     </div>
   );
-}
-
-let youTubeApiPromise;
-
-function loadYouTubeApi() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (youTubeApiPromise) return youTubeApiPromise;
-
-  youTubeApiPromise = new Promise((resolve, reject) => {
-    const existingScript = document.querySelector('script[data-studyshelf-youtube-api]');
-    const previousReady = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      previousReady?.();
-      resolve(window.YT);
-    };
-
-    if (existingScript) return;
-    const script = document.createElement("script");
-    script.src = "https://www.youtube.com/iframe_api";
-    script.async = true;
-    script.dataset.studyshelfYoutubeApi = "true";
-    script.onerror = () => reject(new Error("Unable to load the YouTube player."));
-    document.head.appendChild(script);
-  });
-
-  return youTubeApiPromise;
-}
-
-function YouTubeStudyPlayer({ video, onProgress, startSeconds, playbackRate = 1, onEnded, playerHandleRef }) {
-  const mountRef = useRef(null);
-  const localPlayerRef = useRef(null);
-  const onProgressRef = useRef(onProgress);
-  const onEndedRef = useRef(onEnded);
-  const playbackRateRef = useRef(playbackRate);
-  onProgressRef.current = onProgress;
-  onEndedRef.current = onEnded;
-  playbackRateRef.current = playbackRate;
-
-  useEffect(() => {
-    try {
-      localPlayerRef.current?.setPlaybackRate?.(playbackRate);
-    } catch {
-      // Ignore if player isn't initialized yet
-    }
-  }, [playbackRate]);
-
-  useEffect(() => {
-    let player;
-    let intervalId;
-    let isDisposed = false;
-    let isPlaying = false;
-    let lastTickAt = 0;
-
-    const getSnapshot = () => ({
-      duration: Number(player?.getDuration?.()) || 0,
-      currentTime: Number(player?.getCurrentTime?.()) || 0,
-    });
-
-    const reportReady = () => {
-      try {
-        player?.setPlaybackRate?.(playbackRateRef.current);
-      } catch {
-        // Ignore rate setting failures before playback
-      }
-      const { duration, currentTime } = getSnapshot();
-      if (duration > 0) {
-        onProgressRef.current(currentTime, duration, { event: "ready", deltaSeconds: 0, flush: false });
-      }
-    };
-
-    const emitTick = (flush = false) => {
-      const now = Date.now();
-      const deltaSeconds = isPlaying && lastTickAt > 0
-        ? Math.max(0, Math.min(3, (now - lastTickAt) / 1000))
-        : 0;
-      if (isPlaying) lastTickAt = now;
-      const { duration, currentTime } = getSnapshot();
-      if (duration > 0) {
-        onProgressRef.current(currentTime, duration, {
-          event: flush ? "flush" : "tick",
-          deltaSeconds,
-          flush,
-        });
-      }
-    };
-
-    const startTracking = () => {
-      window.clearInterval(intervalId);
-      try {
-        player?.setPlaybackRate?.(playbackRateRef.current);
-      } catch {
-        // Ignore
-      }
-      isPlaying = true;
-      lastTickAt = Date.now();
-      intervalId = window.setInterval(() => emitTick(false), 1000);
-    };
-
-    const stopTracking = () => {
-      emitTick(true);
-      isPlaying = false;
-      lastTickAt = 0;
-      window.clearInterval(intervalId);
-    };
-
-    const handlePageHide = () => {
-      if (isPlaying) stopTracking();
-    };
-    window.addEventListener("pagehide", handlePageHide);
-
-    loadYouTubeApi()
-      .then((YT) => {
-        if (isDisposed || !mountRef.current) return;
-        const safeStart = Number.isFinite(startSeconds) && startSeconds >= 1 ? Math.floor(startSeconds) : undefined;
-        player = new YT.Player(mountRef.current, {
-          videoId: video.videoId,
-          playerVars: {
-            autoplay: 1,
-            rel: 0,
-            playsinline: 1,
-            start: safeStart,
-          },
-          events: {
-            onReady: reportReady,
-            onStateChange: (event) => {
-              if (event.data === YT.PlayerState.PLAYING) startTracking();
-              if (event.data === YT.PlayerState.PAUSED) stopTracking();
-              if (event.data === YT.PlayerState.ENDED) {
-                stopTracking();
-                onEndedRef.current?.();
-              }
-            },
-          },
-        });
-        localPlayerRef.current = player;
-        if (playerHandleRef) playerHandleRef.current = player;
-      })
-      .catch(() => {});
-
-    return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      if (isPlaying) stopTracking();
-      isDisposed = true;
-      window.clearInterval(intervalId);
-      if (playerHandleRef) playerHandleRef.current = null;
-      localPlayerRef.current = null;
-      player?.destroy?.();
-    };
-  }, [video.videoId]);
-
-  return <div ref={mountRef} className="youtube-player-host" title={video.title} />;
 }
 
 function EmptyPlayerState({ onBack, theme, onToggleTheme }) {
