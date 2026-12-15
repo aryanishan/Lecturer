@@ -537,12 +537,14 @@ export default function StudioVideoPlayer({
           onClick={handleSurfaceClick}
           role="presentation"
         >
-          {/* Top Subtle Telemetry HUD */}
+          {/* Top Subtle Telemetry HUD — keep left side clear when paused so YouTube's title stays readable */}
           <div className="studio-hud-top" onClick={(e) => e.stopPropagation()}>
-            <div className="studio-hud-title-group">
-              <span className="studio-hud-badge">{lectureNumberLabel}</span>
-              <span className="studio-hud-title">{video.title}</span>
-            </div>
+            {(isPlaying || isFullscreen) ? (
+              <div className="studio-hud-title-group">
+                <span className="studio-hud-badge">{lectureNumberLabel}</span>
+                <span className="studio-hud-title">{video.title}</span>
+              </div>
+            ) : <span />}
             <div className="studio-hud-pills">
               {playbackRate !== 1 && (
                 <span className="studio-hud-chip is-vermilion">{playbackRate}x</span>
