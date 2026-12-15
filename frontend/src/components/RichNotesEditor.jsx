@@ -23,6 +23,7 @@ import {
   Strikethrough,
   Underline,
   Undo2,
+  X,
 } from "lucide-react";
 import {
   noteHtmlToMarkdown,
@@ -52,8 +53,9 @@ export default function RichNotesEditor({
   const editorRef = useRef(null);
   const autoSaveTimerRef = useRef(null);
   const lastLoadedKeyRef = useRef(null);
+  const dragStartedInEditorRef = useRef(false);
   const [activeFormats, setActiveFormats] = useState({});
-  const [isHighlightMenuOpen, setIsHighlightMenuOpen] = useState(false);
+  const [markerTool, setMarkerTool] = useState("off"); // "off" | "hl-yellow" | "hl-green" | "hl-pink" | "eraser"
   const [lastHighlightClass, setLastHighlightClass] = useState("hl-yellow");
   const [saveBadge, setSaveBadge] = useState("");
   const [copiedMsg, setCopiedMsg] = useState(false);
@@ -134,6 +136,33 @@ export default function RichNotesEditor({
     return () => document.removeEventListener("selectionchange", updateActiveState);
   }, []);
 
+  // Drag-to-highlight when Marker Mode is active
+  useEffect(() => {
+    if (markerTool === "off") return undefined;
+
+    const handleMouseUp = () => {
+      if (!dragStartedInEditorRef.current) return;
+      dragStartedInEditorRef.current = false;
+      const el = editorRef.current;
+      const sel = window.getSelection();
+      if (!el || !sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      const range = sel.getRangeAt(0);
+      if (!el.contains(range.commonAncestorContainer)) return;
+
+      const applied =
+        markerTool === "eraser"
+          ? eraseHighlightInRange(range)
+          : applyHighlightToRange(range, markerTool);
+      if (applied) {
+        sel.removeAllRanges();
+        emitEditorChange();
+      }
+    };
+
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => window.removeEventListener("mouseup", handleMouseUp);
+  }, [markerTool]);
+
   function emitEditorChange({ scheduleAutoSave = true } = {}) {
     const el = editorRef.current;
     if (!el) return;
@@ -169,70 +198,130 @@ export default function RichNotesEditor({
     emitEditorChange();
   }
 
+  function collectIntersectingTextSlices(range) {
+    const el = editorRef.current;
+    if (!el) return [];
+    const slices = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      if (node.nodeValue && range.intersectsNode(node)) {
+        const start = node === range.startContainer ? range.startOffset : 0;
+        const end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
+        if (end > start && node.nodeValue.slice(start, end).length > 0) {
+          slices.push({ node, start, end });
+        }
+      }
+      node = walker.nextNode();
+    }
+    return slices;
+  }
+
+  function applyHighlightToRange(range, hlClass) {
+    const slices = collectIntersectingTextSlices(range);
+    if (slices.length === 0) return false;
+
+    for (const { node, start, end } of slices) {
+      if (end < node.nodeValue.length) node.splitText(end);
+      const target = start > 0 ? node.splitText(start) : node;
+      const parent = target.parentNode;
+      if (parent && parent.nodeType === 1 && parent.tagName.toUpperCase() === "MARK") {
+        parent.className = `note-hl ${hlClass}`;
+      } else if (parent) {
+        const mark = document.createElement("mark");
+        mark.className = `note-hl ${hlClass}`;
+        parent.insertBefore(mark, target);
+        mark.appendChild(target);
+      }
+    }
+    return true;
+  }
+
+  function eraseHighlightInRange(range) {
+    const slices = collectIntersectingTextSlices(range);
+    if (slices.length === 0) return false;
+    let changed = false;
+
+    for (const { node, start, end } of slices) {
+      if (end < node.nodeValue.length) node.splitText(end);
+      const target = start > 0 ? node.splitText(start) : node;
+      let parentMark = target.parentNode;
+      while (parentMark && parentMark !== editorRef.current && parentMark.tagName?.toUpperCase() !== "MARK") {
+        parentMark = parentMark.parentNode;
+      }
+      if (parentMark && parentMark.tagName?.toUpperCase() === "MARK") {
+        if (target.parentNode === parentMark) {
+          const afterRange = document.createRange();
+          afterRange.setStartAfter(target);
+          afterRange.setEnd(parentMark, parentMark.childNodes.length);
+          const rightFrag = afterRange.extractContents();
+          if (rightFrag.textContent.length > 0) {
+            const rightMark = parentMark.cloneNode(false);
+            rightMark.appendChild(rightFrag);
+            parentMark.after(rightMark);
+          }
+          parentMark.after(target);
+          if (!parentMark.textContent.length) parentMark.remove();
+        } else {
+          const grandParent = parentMark.parentNode;
+          while (parentMark.firstChild) grandParent.insertBefore(parentMark.firstChild, parentMark);
+          parentMark.remove();
+        }
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function handleHighlighterButtonClick() {
+    const el = editorRef.current;
+    const sel = window.getSelection();
+    if (el && sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const range = sel.getRangeAt(0);
+      if (el.contains(range.commonAncestorContainer)) {
+        const applied = applyHighlightToRange(range, lastHighlightClass);
+        if (applied) {
+          sel.removeAllRanges();
+          emitEditorChange();
+        }
+        return;
+      }
+    }
+    setMarkerTool((prev) => (prev === "off" ? lastHighlightClass : "off"));
+    focusEditor();
+  }
+
+  function selectMarkerColor(hlClass) {
+    setLastHighlightClass(hlClass);
+    const el = editorRef.current;
+    const sel = window.getSelection();
+    if (el && sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const range = sel.getRangeAt(0);
+      if (el.contains(range.commonAncestorContainer)) {
+        if (applyHighlightToRange(range, hlClass)) {
+          sel.removeAllRanges();
+          emitEditorChange();
+        }
+      }
+    }
+    setMarkerTool(hlClass);
+    focusEditor();
+  }
+
   function applyHighlight(hlClass) {
     focusEditor();
     setLastHighlightClass(hlClass);
-    setIsHighlightMenuOpen(false);
     const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-    const range = sel.getRangeAt(0);
-    if (!editorRef.current?.contains(range.commonAncestorContainer)) return;
-
-    if (range.collapsed) {
-      // Insert a highlighted placeholder token if nothing is selected
-      const mark = document.createElement("mark");
-      mark.className = `note-hl ${hlClass}`;
-      mark.textContent = "highlighted note";
-      range.insertNode(mark);
-      const nextRange = document.createRange();
-      nextRange.selectNodeContents(mark);
-      sel.removeAllRanges();
-      sel.addRange(nextRange);
-      emitEditorChange();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      setMarkerTool(hlClass);
       return;
     }
-
-    // Wrap selected contents cleanly in <mark>
-    const mark = document.createElement("mark");
-    mark.className = `note-hl ${hlClass}`;
-    try {
-      const fragment = range.extractContents();
-      // Remove nested marks inside the fragment before wrapping
-      fragment.querySelectorAll?.("mark").forEach((inner) => {
-        while (inner.firstChild) inner.parentNode.insertBefore(inner.firstChild, inner);
-        inner.remove();
-      });
-      mark.appendChild(fragment);
-      range.insertNode(mark);
+    const range = sel.getRangeAt(0);
+    if (!editorRef.current?.contains(range.commonAncestorContainer)) return;
+    if (applyHighlightToRange(range, hlClass)) {
       sel.removeAllRanges();
-      const after = document.createRange();
-      after.selectNodeContents(mark);
-      sel.addRange(after);
-    } catch {
-      // Fallback if cross-block selection
-      document.execCommand("hiliteColor", false, "#f6d76b");
+      emitEditorChange();
     }
-    emitEditorChange();
-  }
-
-  function clearHighlight() {
-    focusEditor();
-    setIsHighlightMenuOpen(false);
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-    let node = sel.anchorNode;
-    while (node && node !== editorRef.current) {
-      if (node.nodeType === 1 && node.tagName.toUpperCase() === "MARK") {
-        const parent = node.parentNode;
-        while (node.firstChild) parent.insertBefore(node.firstChild, node);
-        node.remove();
-        emitEditorChange();
-        return;
-      }
-      node = node.parentNode;
-    }
-    document.execCommand("removeFormat", false, null);
-    emitEditorChange();
   }
 
   function toggleInlineCode() {
@@ -365,6 +454,13 @@ export default function RichNotesEditor({
   }
 
   function handleEditorKeyDown(e) {
+    if (e.key === "Escape" && markerTool !== "off") {
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent?.stopPropagation?.();
+      setMarkerTool("off");
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
       handleManualSave();
@@ -506,42 +602,24 @@ export default function RichNotesEditor({
           <Strikethrough size={14} />
         </button>
 
-        {/* Highlight Popover + Quick Apply */}
-        <div className="rt-highlight-wrap">
-          <button
-            type="button"
-            className={`rt-btn ${activeFormats.mark ? "is-active" : ""}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setIsHighlightMenuOpen((o) => !o)}
-            title="Highlight text (Ctrl+Shift+H)"
-          >
-            <Highlighter size={14} />
-          </button>
-          {isHighlightMenuOpen && (
-            <div className="rt-highlight-menu" onMouseDown={(e) => e.preventDefault()}>
-              {HIGHLIGHT_SWATCHES.map((sw) => (
-                <button
-                  key={sw.id}
-                  type="button"
-                  className="rt-swatch-btn"
-                  style={{ background: sw.swatch }}
-                  onClick={() => applyHighlight(sw.id)}
-                  title={sw.label}
-                  aria-label={sw.label}
-                />
-              ))}
-              <button
-                type="button"
-                className="rt-btn"
-                onClick={clearHighlight}
-                title="Remove highlight"
-                aria-label="Remove highlight"
-              >
-                <Eraser size={13} />
-              </button>
-            </div>
-          )}
-        </div>
+        {/* Marker Tool Toggle (Click to highlight selection OR activate drag-marker) */}
+        <button
+          type="button"
+          className={`rt-btn rt-highlighter-btn ${markerTool !== "off" || activeFormats.mark ? "is-active" : ""}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleHighlighterButtonClick}
+          title={markerTool !== "off" ? "Exit highlighter marker (Esc)" : "Select highlighter marker (drag across text to highlight)"}
+          aria-pressed={markerTool !== "off"}
+        >
+          <Highlighter size={14} />
+          <span
+            className="rt-hl-indicator"
+            style={{
+              background:
+                HIGHLIGHT_SWATCHES.find((s) => s.id === lastHighlightClass)?.swatch || "#f6d76b",
+            }}
+          />
+        </button>
 
         <span className="rt-sep" />
 
@@ -622,6 +700,48 @@ export default function RichNotesEditor({
         </button>
       </div>
 
+      {/* Active Marker Pen Bar (Drag over text to highlight/erase) */}
+      {markerTool !== "off" && (
+        <div className="rt-marker-bar" onMouseDown={(e) => e.preventDefault()}>
+          <div className="rt-marker-swatches">
+            {HIGHLIGHT_SWATCHES.map((sw) => (
+              <button
+                key={sw.id}
+                type="button"
+                className={`rt-swatch-btn ${markerTool === sw.id ? "is-selected" : ""}`}
+                style={{ background: sw.swatch }}
+                onClick={() => selectMarkerColor(sw.id)}
+                title={sw.label}
+                aria-label={sw.label}
+              />
+            ))}
+            <button
+              type="button"
+              className={`rt-btn rt-eraser-btn ${markerTool === "eraser" ? "is-active" : ""}`}
+              onClick={() => {
+                setMarkerTool("eraser");
+                focusEditor();
+              }}
+              title="Marker eraser — drag across highlighted text to clear"
+              aria-label="Marker eraser"
+            >
+              <Eraser size={13} />
+            </button>
+          </div>
+          <span className="rt-marker-hint">
+            {markerTool === "eraser" ? "Drag highlight to erase" : "Drag text to highlight"}
+          </span>
+          <button
+            type="button"
+            className="rt-marker-done"
+            onClick={() => setMarkerTool("off")}
+            title="Exit marker mode (Esc)"
+          >
+            <X size={12} /> Done
+          </button>
+        </div>
+      )}
+
       {/* Clickable Jump Timestamps */}
       {onSeekTimestamp && noteTimestamps.length > 0 && (
         <div className="note-timestamps-bar">
@@ -642,10 +762,15 @@ export default function RichNotesEditor({
       {/* WYSIWYG Editable Surface */}
       <div
         ref={editorRef}
-        className="rich-editor-surface"
+        className={`rich-editor-surface ${
+          markerTool !== "off" ? `is-marker-mode marker-${markerTool}` : ""
+        }`}
         contentEditable
         suppressContentEditableWarning
         data-placeholder={placeholder}
+        onMouseDown={() => {
+          dragStartedInEditorRef.current = markerTool !== "off";
+        }}
         onInput={() => emitEditorChange()}
         onClick={handleEditorClick}
         onKeyDown={handleEditorKeyDown}
