@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from "react"
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpDown,
   BarChart3,
   Bookmark,
   Check,
@@ -72,6 +73,8 @@ import {
   toggleFavorite,
   isFavorite,
   getAllNotes,
+  getAllNoteTimestamps,
+  getAllVideoProgress,
   countAllNotes,
   setCompletedForPlaylist,
   setCurrentPlaylist,
@@ -881,7 +884,15 @@ function HomePage({ theme, onToggleTheme }) {
               onOpenStats={openPlaylistStats}
             />
           )}
-          {activeNav === "notes" && <NotesView playlists={savedPlaylists} />}
+          {activeNav === "notes" && (
+            <NotesView
+              playlists={savedPlaylists}
+              onOpenLecture={(playlist, videoIdx) => {
+                setCurrentPlaylist(playlist);
+                window.open(`/player?index=${videoIdx}`, "_blank", "noopener,noreferrer");
+              }}
+            />
+          )}
           {activeNav === "progress" && (
             <ProgressView
               playlists={savedPlaylists}
@@ -1397,52 +1408,181 @@ function FavoritesView({ playlists, onOpen, onToggleFavorite, onOpenStats }) {
 }
 
 /* ─── NOTES VIEW ─── */
-function NotesView({ playlists }) {
+function NotesView({ playlists, onOpenLecture }) {
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState(null);
+  const [sortOrder, setSortOrder] = useState("recent"); // "recent" | "older"
   const allNotes = getAllNotes();
-  const noteEntries = [];
-  playlists.forEach((pl) => {
-    const playlistNotes = allNotes[pl.playlistId];
-    if (playlistNotes) {
-      Object.entries(playlistNotes).forEach(([videoIdx, text]) => {
-        if (!noteToPlainText(text).trim()) return;
-        const video = pl.videos[Number(videoIdx)];
-        noteEntries.push({
+  const noteTimestamps = getAllNoteTimestamps();
+  const allProgress = getAllVideoProgress();
+
+  const groupedPlaylists = useMemo(() => {
+    const groups = [];
+    playlists.forEach((pl) => {
+      const playlistNotes = allNotes[pl.playlistId];
+      if (!playlistNotes) return;
+
+      const plMeta = noteTimestamps?.[pl.playlistId] || {};
+      const entries = Object.entries(playlistNotes)
+        .filter(([, text]) => Boolean(noteToPlainText(text).trim()))
+        .map(([videoIdxStr, text]) => {
+          const videoIdx = Number(videoIdxStr);
+          const video = pl.videos?.[videoIdx];
+          const updatedAt =
+            Number(plMeta[videoIdxStr]) ||
+            Number(allProgress?.[video?.videoId]?.lastWatchedAt) ||
+            Number(pl.addedAt) ||
+            0;
+          return {
+            videoIdx,
+            videoTitle: video?.title || `Lecture ${videoIdx + 1}`,
+            text,
+            updatedAt,
+            key: `${pl.playlistId}-${videoIdx}`,
+          };
+        })
+        .sort((a, b) =>
+          sortOrder === "recent"
+            ? b.updatedAt - a.updatedAt || b.videoIdx - a.videoIdx
+            : a.updatedAt - b.updatedAt || a.videoIdx - b.videoIdx,
+        );
+
+      if (entries.length > 0) {
+        const latestUpdatedAt = Math.max(...entries.map((e) => e.updatedAt), 0);
+        const earliestUpdatedAt = Math.min(...entries.map((e) => e.updatedAt));
+        groups.push({
+          playlist: pl,
+          playlistId: pl.playlistId,
           playlistTitle: pl.playlistTitle,
-          videoTitle: video?.title || `Video ${Number(videoIdx) + 1}`,
-          text,
-          key: `${pl.playlistId}-${videoIdx}`,
+          entries,
+          latestUpdatedAt,
+          earliestUpdatedAt,
         });
-      });
-    }
-  });
+      }
+    });
+
+    groups.sort((a, b) =>
+      sortOrder === "recent"
+        ? b.latestUpdatedAt - a.latestUpdatedAt
+        : a.earliestUpdatedAt - b.earliestUpdatedAt,
+    );
+    return groups;
+  }, [playlists, allNotes, noteTimestamps, allProgress, sortOrder]);
+
+  const totalNotesCount = groupedPlaylists.reduce(
+    (sum, group) => sum + group.entries.length,
+    0,
+  );
+
+  const selectedGroup = groupedPlaylists.find(
+    (group) => group.playlistId === selectedPlaylistId,
+  );
+
+  const sortButton = (
+    <button
+      type="button"
+      className="btn btn-secondary btn-compact notes-sort-btn"
+      onClick={() => setSortOrder((prev) => (prev === "recent" ? "older" : "recent"))}
+      title={`Sorted by ${sortOrder === "recent" ? "most recent" : "oldest"} first — click to switch`}
+    >
+      <ArrowUpDown size={14} />
+      <span>{sortOrder === "recent" ? "Recent" : "Older"}</span>
+    </button>
+  );
 
   return (
     <div className="view-container">
-      <div className="view-header">
-        <h1>Notes</h1>
-        <p className="view-desc">{noteEntries.length} notes across your playlists</p>
-      </div>
-      {noteEntries.length === 0 ? (
-        <div className="empty-state">
-          <NotebookPen size={40} />
-          <h3>No notes yet</h3>
-          <p>Take notes while watching lectures in the player.</p>
-        </div>
-      ) : (
-        <div className="notes-list">
-          {noteEntries.map((entry) => (
-            <div key={entry.key} className="note-card note-card-playful">
-              <div className="note-card-header">
-                <span className="note-card-playlist pill-blue">{entry.playlistTitle}</span>
-                <span className="note-card-video">{entry.videoTitle}</span>
+      {selectedGroup ? (
+        <>
+          <div className="notes-drill-header">
+            <button
+              type="button"
+              className="back-link"
+              onClick={() => setSelectedPlaylistId(null)}
+            >
+              <ArrowLeft size={15} /> All Playlists
+            </button>
+            <div className="notes-header-row">
+              <div className="notes-drill-title">
+                <h1>{selectedGroup.playlistTitle}</h1>
+                <p className="view-desc">
+                  {selectedGroup.entries.length}{" "}
+                  {selectedGroup.entries.length === 1 ? "lecture note" : "lecture notes"}
+                </p>
               </div>
-              <div
-                className="note-card-text note-card-rich"
-                dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(entry.text) }}
-              />
+              {sortButton}
             </div>
-          ))}
-        </div>
+          </div>
+
+          <div className="notes-list">
+            {selectedGroup.entries.map((entry) => (
+              <div key={entry.key} className="note-card note-card-lecture-row">
+                <div className="note-lecture-row-head">
+                  <div className="note-lecture-title-group">
+                    <span className="note-lecture-num">
+                      {String(entry.videoIdx + 1).padStart(2, "0")}
+                    </span>
+                    <span className="note-card-video">{entry.videoTitle}</span>
+                  </div>
+                  {onOpenLecture && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={() => onOpenLecture(selectedGroup.playlist, entry.videoIdx)}
+                      title="Open this lecture in player"
+                    >
+                      <Play size={12} /> Watch
+                    </button>
+                  )}
+                </div>
+                <div
+                  className="note-card-text note-card-rich"
+                  dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(entry.text) }}
+                />
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="view-header notes-header-row">
+            <div>
+              <h1>Notes</h1>
+              <p className="view-desc">
+                {groupedPlaylists.length > 0
+                  ? `${groupedPlaylists.length} ${groupedPlaylists.length === 1 ? "playlist" : "playlists"} · ${totalNotesCount} ${totalNotesCount === 1 ? "note" : "notes"}`
+                  : "Your lecture notes organized by playlist"}
+              </p>
+            </div>
+            {groupedPlaylists.length > 0 && sortButton}
+          </div>
+          {groupedPlaylists.length === 0 ? (
+            <div className="empty-state">
+              <NotebookPen size={40} />
+              <h3>No notes yet</h3>
+              <p>Take notes while watching lectures in the player.</p>
+            </div>
+          ) : (
+            <div className="notes-list">
+              {groupedPlaylists.map((group) => (
+                <button
+                  key={group.playlistId}
+                  type="button"
+                  className="notes-playlist-row"
+                  onClick={() => setSelectedPlaylistId(group.playlistId)}
+                >
+                  <span className="notes-playlist-name">{group.playlistTitle}</span>
+                  <span className="notes-playlist-meta">
+                    <span>
+                      {group.entries.length}{" "}
+                      {group.entries.length === 1 ? "note" : "notes"}
+                    </span>
+                    <ArrowRight size={16} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
