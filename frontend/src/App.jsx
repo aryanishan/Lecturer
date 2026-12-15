@@ -14,8 +14,10 @@ import {
   Eye,
   EyeOff,
   Flame,
+  GripVertical,
   Heart,
   Home,
+  Lightbulb,
   Link2,
   ListVideo,
   Loader2,
@@ -1876,8 +1878,18 @@ function PlayerPage({ theme, onToggleTheme }) {
   });
   const [videoDurations, setVideoDurations] = useState({});
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [isFocusMode, setIsFocusMode] = useState(false);
-  const [isDimmed, setIsDimmed] = useState(false);
+  const [activePanel, setActivePanel] = useState(null); // null | "lectures" | "notes"
+  const [drawerWidth, setDrawerWidth] = useState(() => {
+    const saved = Number(window.localStorage.getItem("studyshelf-drawer-width"));
+    return Number.isFinite(saved) && saved >= 280 && saved <= 640 ? saved : 370;
+  });
+  const [playerScale, setPlayerScale] = useState(() => {
+    const saved = Number(window.localStorage.getItem("studyshelf-player-scale"));
+    return Number.isFinite(saved) && saved >= 50 && saved <= 100 ? saved : 100;
+  });
+  const [isResizingDrawer, setIsResizingDrawer] = useState(false);
+  const [dimMode, setDimMode] = useState("off"); // "off" | "focus" (lecture+notes) | "cinema" (lecture only)
+  const isDimmed = dimMode !== "off";
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [bookmarks, setBookmarks] = useState([]);
   const [bookmarkLabel, setBookmarkLabel] = useState("");
@@ -1896,19 +1908,68 @@ function PlayerPage({ theme, onToggleTheme }) {
     return pos;
   }, [activeVideoId]);
 
+  function toggleFocusDim() {
+    setDimMode((prev) => {
+      const next = prev === "focus" ? "off" : "focus";
+      if (next === "focus") setActivePanel("notes");
+      return next;
+    });
+  }
+
+  function toggleCinemaDim() {
+    setDimMode((prev) => (prev === "cinema" ? "off" : "cinema"));
+  }
+
+  function handleTogglePanel(panelId) {
+    setActivePanel((prev) => (prev === panelId ? null : panelId));
+  }
+
+  function updatePlayerScale(nextScale) {
+    const clamped = Math.max(50, Math.min(100, Math.round(Number(nextScale))));
+    setPlayerScale(clamped);
+    window.localStorage.setItem("studyshelf-player-scale", String(clamped));
+  }
+
+  function startDrawerResize(e) {
+    e.preventDefault();
+    setIsResizingDrawer(true);
+    const startX = e.clientX;
+    const startWidth = drawerWidth;
+    const railWidth = window.innerWidth <= 900 ? 0 : 60;
+    const maxAllowed = Math.min(640, Math.max(300, window.innerWidth - railWidth - 360));
+
+    const onMove = (moveEvt) => {
+      const delta = moveEvt.clientX - startX;
+      const next = Math.max(280, Math.min(maxAllowed, startWidth + delta));
+      setDrawerWidth(next);
+      window.localStorage.setItem("studyshelf-drawer-width", String(Math.round(next)));
+    };
+    const onUp = () => {
+      setIsResizingDrawer(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
   useEffect(() => {
     function handlePlayerKey(e) {
+      if (e.key === "Escape" && dimMode !== "off") {
+        setDimMode("off");
+        return;
+      }
       if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "TEXTAREA") {
         return;
       }
       if (e.key.toLowerCase() === "f") {
         e.preventDefault();
-        setIsFocusMode((prev) => !prev);
+        toggleFocusDim();
       }
     }
     window.addEventListener("keydown", handlePlayerKey);
     return () => window.removeEventListener("keydown", handlePlayerKey);
-  }, []);
+  }, [dimMode]);
 
   useEffect(() => {
     if (videos.length === 0) return;
@@ -2119,64 +2180,285 @@ function PlayerPage({ theme, onToggleTheme }) {
   }
 
   return (
-    <div className={cx("player-shell", (!hasPlaylistQueue || isFocusMode) && "is-single-video", isDimmed && "is-dimmed")}>
+    <div
+      className={cx(
+        "player-shell",
+        activePanel && "has-side-drawer",
+        isDimmed && "is-dimmed",
+        isResizingDrawer && "is-resizing",
+      )}
+    >
       {isDimmed && (
         <button
           type="button"
           className="cinema-dim-backdrop"
-          onClick={() => setIsDimmed(false)}
+          onClick={() => setDimMode("off")}
           aria-label="Restore workspace lights"
         />
       )}
-      {hasPlaylistQueue && !isFocusMode && <aside className="player-sidebar">
-        <div className="player-sidebar-head">
-          <div>
-            <p className="section-eyebrow">NOW STUDYING</p>
-            <h1>{playlistData.playlistTitle}</h1>
+
+      {/* Persistent Compact Side Panel Rail on Left (2 Options: Lectures & Notes) */}
+      <nav className="player-side-rail" aria-label="Study workspace side panel">
+        <button
+          type="button"
+          className={cx("side-rail-btn", activePanel === "lectures" && "is-active")}
+          onClick={() => handleTogglePanel("lectures")}
+          title="Open Lectures sidebar"
+          aria-expanded={activePanel === "lectures"}
+        >
+          <ListVideo size={18} />
+          <span>Lectures</span>
+          <small>{videos.length}</small>
+        </button>
+        <button
+          type="button"
+          className={cx("side-rail-btn", activePanel === "notes" && "is-active")}
+          onClick={() => handleTogglePanel("notes")}
+          title="Open Notes & Questions sidebar"
+          aria-expanded={activePanel === "notes"}
+        >
+          <NotebookPen size={18} />
+          <span>Notes</span>
+          {(noteText.trim() || bookmarks.length > 0) ? (
+            <small>{bookmarks.length > 0 ? bookmarks.length : "•"}</small>
+          ) : null}
+        </button>
+      </nav>
+
+      {/* Collapsible Side Panel Drawer (Lectures OR Notes + Questions) */}
+      {activePanel && (
+        <aside
+          className={cx(
+            "player-side-drawer",
+            activePanel === "notes" ? "is-notes" : "is-lectures",
+            dimMode === "focus" && activePanel === "notes" && "is-spotlight",
+          )}
+          style={{ width: `${drawerWidth}px` }}
+        >
+          <div className="side-drawer-head">
+            <div>
+              <p className="section-eyebrow">
+                {activePanel === "lectures" ? "COURSE QUEUE" : "STUDY NOTES & Q&A"}
+              </p>
+              <h3>
+                {activePanel === "lectures"
+                  ? playlistData.playlistTitle
+                  : `Lecture ${String(currentIndex + 1).padStart(2, "0")} Notes`}
+              </h3>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setActivePanel(null)}
+              aria-label="Collapse side panel"
+              title="Close panel"
+            >
+              <X size={16} />
+            </button>
           </div>
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-        </div>
-        <div className="player-progress">
-          <div className="progress-copy">
-            <span>Course progress</span>
-            <strong>{progressPercent}%</strong>
-          </div>
-          <div className="progress-bar">
-            <div
-              className="progress-bar-fill"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </div>
-        <div className="player-list">
-          {videos.map((video, index) => {
-            const isActive = index === currentIndex;
-            const isDone = completed.includes(index);
-            return (
-              <button
-                key={`${video.videoId}-${index}`}
-                type="button"
-                onClick={() => selectVideo(index)}
-                className={cx("player-lecture", isActive && "is-active")}
-              >
-                <span className="player-lecture-number">
-                  {isDone ? (
-                    <Check size={14} />
-                  ) : (
-                    String(index + 1).padStart(2, "0")
-                  )}
-                </span>
-                <span className="player-lecture-title">{video.title}</span>
-                {videoDurations[video.videoId] ? (
-                  <span className="player-lecture-duration">
-                    {formatDuration(videoDurations[video.videoId])}
+
+          {activePanel === "lectures" && (
+            <>
+              <div className="player-progress">
+                <div className="progress-copy">
+                  <span>Course progress</span>
+                  <strong>{progressPercent}%</strong>
+                </div>
+                <div className="progress-bar">
+                  <div
+                    className="progress-bar-fill"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+              <div className="player-list">
+                {videos.map((video, index) => {
+                  const isActive = index === currentIndex;
+                  const isDone = completed.includes(index);
+                  return (
+                    <button
+                      key={`${video.videoId}-${index}`}
+                      type="button"
+                      onClick={() => selectVideo(index)}
+                      className={cx("player-lecture", isActive && "is-active")}
+                    >
+                      <span className="player-lecture-number">
+                        {isDone ? (
+                          <Check size={14} />
+                        ) : (
+                          String(index + 1).padStart(2, "0")
+                        )}
+                      </span>
+                      <span className="player-lecture-title">{video.title}</span>
+                      {videoDurations[video.videoId] ? (
+                        <span className="player-lecture-duration">
+                          {formatDuration(videoDurations[video.videoId])}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {activePanel === "notes" && (
+            <div className="side-drawer-notes-body">
+              {/* Notes Editor */}
+              <section className="note-area drawer-section">
+                <div className="note-area-head-row">
+                  <div className="note-area-header">
+                    <NotebookPen size={16} />
+                    <strong>Lecture Notes</strong>
+                    {noteSavedFeedback && <span className="note-saved-pill">{noteSavedFeedback}</span>}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={insertTimestampIntoNote}
+                    title="Insert current lecture timestamp into note"
+                  >
+                    <Clock size={12} /> @{formatClockSeconds(videoWatchProgress.lastPosition || videoWatchProgress.watchedSeconds || 0)}
+                  </button>
+                </div>
+                {noteTimestamps.length > 0 && (
+                  <div className="note-timestamps-bar">
+                    <span>Jump:</span>
+                    {noteTimestamps.map((ts) => (
+                      <button
+                        key={ts.seconds}
+                        type="button"
+                        className="note-ts-chip"
+                        onClick={() => seekPlayerTo(ts.seconds)}
+                      >
+                        <Play size={10} fill="currentColor" /> {ts.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <textarea
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder="Write your notes here... Use @ timestamp or type [10:26] to create clickable jump links."
+                  className="note-textarea drawer-note-textarea"
+                />
+                <button type="button" className="btn btn-primary" onClick={handleNoteSave}>
+                  <Save size={14} /> Save Note
+                </button>
+              </section>
+
+              {/* Pinned Lecture Bookmarks */}
+              <section className="bookmarks-strip-card drawer-section">
+                <div className="bookmarks-strip-head">
+                  <div className="note-area-header">
+                    <Bookmark size={15} />
+                    <strong>Pinned Moments ({bookmarks.length})</strong>
+                  </div>
+                </div>
+                <form
+                  className="bookmark-add-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cur = Number(playerHandleRef.current?.getCurrentTime?.()) || videoWatchProgress.lastPosition || 0;
+                    handleAddBookmark(cur, bookmarkLabel);
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={bookmarkLabel}
+                    onChange={(e) => setBookmarkLabel(e.target.value)}
+                    placeholder="Label this timestamp..."
+                    aria-label="Bookmark label"
+                  />
+                  <button type="submit" className="btn btn-secondary btn-compact">
+                    <Plus size={12} /> Pin
+                  </button>
+                </form>
+                {bookmarks.length > 0 ? (
+                  <div className="bookmarks-chip-list">
+                    {bookmarks.map((bm) => (
+                      <div key={bm.id} className="bookmark-chip">
+                        <button
+                          type="button"
+                          className="bookmark-chip-jump"
+                          onClick={() => seekPlayerTo(bm.time)}
+                        >
+                          <span>{formatClockSeconds(bm.time)}</span>
+                          <strong>{bm.label}</strong>
+                        </button>
+                        <button
+                          type="button"
+                          className="bookmark-chip-del"
+                          onClick={() => handleRemoveBookmark(bm.id)}
+                          aria-label={`Remove bookmark ${bm.label}`}
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="bookmarks-empty-hint">
+                    Press <kbd>P</kbd> while watching to pin moments onto the timeline.
+                  </p>
+                )}
+              </section>
+
+              {/* Ask / Track a Question */}
+              <section className="doubt-area drawer-section">
+                <button
+                  type="button"
+                  onClick={() => setIsDoubtOpen((open) => !open)}
+                  className="doubt-toggle"
+                >
+                  <span>
+                    <CircleHelp size={16} />
+                    <span>
+                      <strong>Ask / Track a Question</strong>
+                      <small>Keep a doubt to revisit later</small>
+                    </span>
                   </span>
-                ) : null}
-              </button>
-            );
-          })}
+                  {isDoubtOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
+                {isDoubtOpen && (
+                  <div className="doubt-form">
+                    <label htmlFor="doubt">Your question</label>
+                    <textarea
+                      id="doubt"
+                      value={doubtText}
+                      onChange={(event) => setDoubtText(event.target.value)}
+                      placeholder="What would you like to revisit?"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleDoubtSubmit}
+                      className="btn btn-primary"
+                    >
+                      <Send size={14} /> Save question
+                    </button>
+                    {doubtResponse.message && <StatusMessage status={doubtResponse} />}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* Draggable Split Resizer between Side Drawer and Video Stage */}
+      {activePanel && (
+        <div
+          className={cx("player-split-resizer", dimMode === "focus" && activePanel === "notes" && "is-spotlight")}
+          onPointerDown={startDrawerResize}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize side panel and video player"
+          title="Drag to resize side panel & video player"
+        >
+          <GripVertical size={14} />
         </div>
-      </aside>}
+      )}
+
       <main className="player-main">
         <header className="player-topbar">
           <div className="player-topbar-left">
@@ -2209,6 +2491,22 @@ function PlayerPage({ theme, onToggleTheme }) {
           </div>
 
           <div className="player-actions">
+            {/* Player Size / Resize Control */}
+            <div className="player-resize-control" title="Adjust video player size">
+              <span className="resize-label">Size</span>
+              <input
+                type="range"
+                min="50"
+                max="100"
+                step="5"
+                value={playerScale}
+                onChange={(e) => updatePlayerScale(e.target.value)}
+                aria-label="Video player size percentage"
+                className="player-size-slider"
+              />
+              <span className="resize-pct">{playerScale}%</span>
+            </div>
+
             {/* Pomodoro Focus Timer */}
             <div className="player-pomo-pill" title="Click time to start/pause focus timer">
               <button
@@ -2240,17 +2538,15 @@ function PlayerPage({ theme, onToggleTheme }) {
               </button>
             )}
 
-            {hasPlaylistQueue && (
-              <button
-                type="button"
-                className={cx("player-ctrl-btn", isFocusMode && "is-toggled")}
-                onClick={() => setIsFocusMode((v) => !v)}
-                title="Toggle Focus Mode (F)"
-              >
-                {isFocusMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                {isFocusMode ? "Show Queue" : "Focus"}
-              </button>
-            )}
+            <button
+              type="button"
+              className={cx("player-ctrl-btn", dimMode === "focus" && "is-toggled")}
+              onClick={toggleFocusDim}
+              title="Focus Mode: Keep only lecture & notes lit (F)"
+            >
+              <Lightbulb size={14} />
+              {dimMode === "focus" ? "Exit Focus" : "Focus"}
+            </button>
 
             <button
               type="button"
@@ -2273,6 +2569,8 @@ function PlayerPage({ theme, onToggleTheme }) {
               {isCurrentComplete ? "Completed" : "Mark complete"}
             </button>
 
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+
             <button
               type="button"
               onClick={closePlayer}
@@ -2283,13 +2581,14 @@ function PlayerPage({ theme, onToggleTheme }) {
             </button>
           </div>
         </header>
+
         <section className="watch-area">
           <div className="watch-heading">
             <div>
-          <p className="section-eyebrow">
-            LECTURE {String(currentIndex + 1).padStart(2, "0")} OF {String(videos.length).padStart(2, "0")}
-          </p>
-          <h2>{currentVideo?.title || "Loading…"}</h2>
+              <p className="section-eyebrow">
+                {playlistData.playlistTitle} · LECTURE {String(currentIndex + 1).padStart(2, "0")} OF {String(videos.length).padStart(2, "0")}
+              </p>
+              <h2>{currentVideo?.title || "Loading…"}</h2>
             </div>
             <div className="video-watch-progress" aria-label={`Video progress: ${watchedPercent}% watched`}>
               <div className="video-watch-copy">
@@ -2302,169 +2601,32 @@ function PlayerPage({ theme, onToggleTheme }) {
               <span className="video-watch-percent">{watchedPercent}% watched</span>
             </div>
           </div>
-          <div className="video-frame-studio">
-            {currentVideo && (
-              <StudioVideoPlayer
-                video={currentVideo}
-                lectureNumberLabel={`LECTURE ${String(currentIndex + 1).padStart(2, "0")}`}
-                startSeconds={initialStartSeconds}
-                playbackRate={playbackRate}
-                onPlaybackRateChange={setPlaybackRate}
-                onProgress={handleVideoProgress}
-                onEnded={handlePlaybackEnded}
-                bookmarks={bookmarks}
-                noteTimestamps={noteTimestamps}
-                onAddBookmark={(sec) => handleAddBookmark(sec)}
-                isDimmed={isDimmed}
-                onToggleDim={() => setIsDimmed((v) => !v)}
-                playerHandleRef={playerHandleRef}
-              />
-            )}
+
+          <div
+            className="video-stage-wrap"
+            style={{ maxWidth: `${playerScale}%` }}
+          >
+            <div className="video-frame-studio">
+              {currentVideo && (
+                <StudioVideoPlayer
+                  video={currentVideo}
+                  lectureNumberLabel={`LECTURE ${String(currentIndex + 1).padStart(2, "0")}`}
+                  startSeconds={initialStartSeconds}
+                  playbackRate={playbackRate}
+                  onPlaybackRateChange={setPlaybackRate}
+                  onProgress={handleVideoProgress}
+                  onEnded={handlePlaybackEnded}
+                  bookmarks={bookmarks}
+                  noteTimestamps={noteTimestamps}
+                  onAddBookmark={(sec) => handleAddBookmark(sec)}
+                  isDimmed={dimMode === "cinema"}
+                  onToggleDim={toggleCinemaDim}
+                  playerHandleRef={playerHandleRef}
+                />
+              )}
+            </div>
           </div>
         </section>
-        <div className="player-study-scroll">
-          {/* Pinned Lecture Bookmarks */}
-          <section className="bookmarks-strip-card">
-            <div className="bookmarks-strip-head">
-              <div className="note-area-header">
-                <Bookmark size={16} />
-                <strong>Lecture Bookmarks ({bookmarks.length})</strong>
-              </div>
-              <form
-                className="bookmark-add-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const cur = Number(playerHandleRef.current?.getCurrentTime?.()) || videoWatchProgress.lastPosition || 0;
-                  handleAddBookmark(cur, bookmarkLabel);
-                }}
-              >
-                <input
-                  type="text"
-                  value={bookmarkLabel}
-                  onChange={(e) => setBookmarkLabel(e.target.value)}
-                  placeholder="Label this moment (optional)..."
-                  aria-label="Bookmark label"
-                />
-                <button type="submit" className="btn btn-secondary btn-compact">
-                  <Plus size={13} /> Pin @ {formatClockSeconds(Number(playerHandleRef.current?.getCurrentTime?.()) || videoWatchProgress.lastPosition || 0)}
-                </button>
-              </form>
-            </div>
-            {bookmarks.length > 0 ? (
-              <div className="bookmarks-chip-list">
-                {bookmarks.map((bm) => (
-                  <div key={bm.id} className="bookmark-chip">
-                    <button
-                      type="button"
-                      className="bookmark-chip-jump"
-                      onClick={() => seekPlayerTo(bm.time)}
-                    >
-                      <span>{formatClockSeconds(bm.time)}</span>
-                      <strong>{bm.label}</strong>
-                    </button>
-                    <button
-                      type="button"
-                      className="bookmark-chip-del"
-                      onClick={() => handleRemoveBookmark(bm.id)}
-                      aria-label={`Remove bookmark ${bm.label}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="bookmarks-empty-hint">
-                Press <kbd>P</kbd> or click Pin while watching to mark tricky concepts, code demos, or exam tips directly on the timeline.
-              </p>
-            )}
-          </section>
-          {/* Notes area */}
-          <section className="note-area">
-            <div className="note-area-head-row">
-              <div className="note-area-header">
-                <NotebookPen size={17} />
-                <strong>Lecture Notes</strong>
-                {noteSavedFeedback && <span className="note-saved-pill">{noteSavedFeedback}</span>}
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-compact"
-                onClick={insertTimestampIntoNote}
-                title="Insert current lecture timestamp into note"
-              >
-                <Clock size={13} /> Insert @ {formatClockSeconds(videoWatchProgress.lastPosition || videoWatchProgress.watchedSeconds || 0)}
-              </button>
-            </div>
-            {noteTimestamps.length > 0 && (
-              <div className="note-timestamps-bar">
-                <span>Jump to note timestamps:</span>
-                {noteTimestamps.map((ts) => (
-                  <button
-                    key={ts.seconds}
-                    type="button"
-                    className="note-ts-chip"
-                    onClick={() => seekPlayerTo(ts.seconds)}
-                  >
-                    <Play size={10} fill="currentColor" /> {ts.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <textarea
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Write your notes here... Use Insert @ timestamp or type [10:26] to create clickable jump links."
-              className="note-textarea"
-            />
-            <button type="button" className="btn btn-3d-yellow" onClick={handleNoteSave}>
-              <Save size={15} /> Save Note
-            </button>
-          </section>
-          {/* Doubt/Question area */}
-          <section className="doubt-area">
-            <button
-              type="button"
-              onClick={() => setIsDoubtOpen((open) => !open)}
-              className="doubt-toggle"
-            >
-              <span>
-                <CircleHelp size={18} />
-                <span>
-                  <strong>Have a question?</strong>
-                  <small>Keep a note while you study</small>
-                </span>
-              </span>
-              {isDoubtOpen ? (
-                <ChevronUp size={18} />
-              ) : (
-                <ChevronDown size={18} />
-              )}
-            </button>
-            {isDoubtOpen && (
-              <div className="doubt-form">
-                <label htmlFor="doubt">Your question</label>
-                <textarea
-                  id="doubt"
-                  value={doubtText}
-                  onChange={(event) => setDoubtText(event.target.value)}
-                  placeholder="What would you like to revisit?"
-                />
-                <button
-                  type="button"
-                  onClick={handleDoubtSubmit}
-                  className="btn btn-3d-blue"
-                >
-                  <Send size={16} />
-                  Save question
-                </button>
-                {doubtResponse.message && (
-                  <StatusMessage status={doubtResponse} />
-                )}
-              </div>
-            )}
-          </section>
-        </div>
       </main>
     </div>
   );
