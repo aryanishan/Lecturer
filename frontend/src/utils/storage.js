@@ -7,6 +7,7 @@ const FAVORITES_KEY = "studyshelf-favorites";
 const NOTES_KEY = "studyshelf-notes";
 const VIDEO_PROGRESS_KEY = "studyshelf-video-progress";
 const LEARNING_LADDER_KEY = "studyshelf-learning-ladder";
+const DAILY_GOAL_KEY = "studyshelf-daily-goal";
 
 function canUseStorage() { return typeof window !== "undefined" && Boolean(window.localStorage); }
 function readJson(key, fallback) { try { const raw = canUseStorage() && window.localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; } }
@@ -416,8 +417,100 @@ export function getPlaylistStudyStats(
   };
 }
 
+/* ─── Daily Study Goal & Streak Telemetry ─── */
+export function getDailyGoalMinutes() {
+  const value = Number(readJson(DAILY_GOAL_KEY, 45));
+  return Number.isFinite(value) && value >= 5 && value <= 480 ? Math.round(value) : 45;
+}
+
+export function setDailyGoalMinutes(minutes) {
+  const safe = Number.isFinite(Number(minutes))
+    ? Math.max(5, Math.min(480, Math.round(Number(minutes))))
+    : 45;
+  writeJson(DAILY_GOAL_KEY, safe);
+  syncAccountData();
+  return safe;
+}
+
+function localDayStartMs(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+export function getStudyTelemetry(playlists = []) {
+  const allProgress = getAllVideoProgress();
+  const completedData = getCompletedDataSafe();
+  const todayStart = localDayStartMs(Date.now());
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  const activeDayStarts = new Set();
+  let todaySeconds = 0;
+
+  for (const prog of Object.values(allProgress)) {
+    for (const session of prog.sessions || []) {
+      const dayStart = localDayStartMs(session.startedAt);
+      activeDayStarts.add(dayStart);
+      if (dayStart === todayStart) {
+        todaySeconds += session.secondsSpent || 0;
+      }
+    }
+  }
+
+  let streakDays = 0;
+  let cursor = activeDayStarts.has(todayStart)
+    ? todayStart
+    : activeDayStarts.has(todayStart - oneDayMs)
+      ? todayStart - oneDayMs
+      : null;
+
+  while (cursor !== null && activeDayStarts.has(cursor)) {
+    streakDays += 1;
+    cursor -= oneDayMs;
+  }
+
+  let lastWatched = null;
+  let latestTimestamp = 0;
+  for (const playlist of playlists) {
+    const completedSet = new Set(completedData[playlist.playlistId] || []);
+    (playlist.videos || []).forEach((video, index) => {
+      const prog = allProgress[video.videoId];
+      if (!prog) return;
+      const activityTs = prog.lastWatchedAt || 0;
+      if (activityTs > latestTimestamp && !completedSet.has(index)) {
+        latestTimestamp = activityTs;
+        lastWatched = { playlist, videoIndex: index, video, progress: prog };
+      }
+    });
+  }
+
+  // Fallback to most recently watched even if completed, or first playlist's first incomplete
+  if (!lastWatched && playlists.length > 0) {
+    for (const playlist of playlists) {
+      const completedSet = new Set(completedData[playlist.playlistId] || []);
+      const idx = (playlist.videos || []).findIndex((_, i) => !completedSet.has(i));
+      if (idx >= 0) {
+        const video = playlist.videos[idx];
+        lastWatched = {
+          playlist,
+          videoIndex: idx,
+          video,
+          progress: allProgress[video.videoId] || normalizeVideoProgress(null),
+        };
+        break;
+      }
+    }
+  }
+
+  return {
+    todaySeconds: Math.round(todaySeconds),
+    streakDays,
+    activeDaysTotal: activeDayStarts.size,
+    dailyGoalMinutes: getDailyGoalMinutes(),
+    lastWatched,
+  };
+}
+
 /* ─── Data sync ─── */
-export function getLocalData() { return { currentPlaylist: getCurrentPlaylist(), savedPlaylists: getSavedPlaylists(), completedVideos: getCompletedDataSafe(), favorites: getFavorites(), notes: getAllNotes(), videoProgress: readJson(VIDEO_PROGRESS_KEY, {}), learningLadder: getLearningLadder() }; }
+export function getLocalData() { return { currentPlaylist: getCurrentPlaylist(), savedPlaylists: getSavedPlaylists(), completedVideos: getCompletedDataSafe(), favorites: getFavorites(), notes: getAllNotes(), videoProgress: readJson(VIDEO_PROGRESS_KEY, {}), learningLadder: getLearningLadder(), dailyGoalMinutes: getDailyGoalMinutes() }; }
 export function hasLocalData(data) { return Boolean(data?.currentPlaylist || data?.savedPlaylists?.length || Object.keys(data?.completedVideos || {}).length); }
 export function hydrateLocalData(data) {
   writeJson(CURRENT_PLAYLIST_KEY, data?.currentPlaylist || null);
@@ -427,4 +520,5 @@ export function hydrateLocalData(data) {
   if (data?.notes) writeJson(NOTES_KEY, data.notes);
   if (data?.videoProgress) writeJson(VIDEO_PROGRESS_KEY, data.videoProgress);
   if (data?.learningLadder) writeJson(LEARNING_LADDER_KEY, data.learningLadder);
+  if (Number.isFinite(Number(data?.dailyGoalMinutes))) writeJson(DAILY_GOAL_KEY, Number(data.dailyGoalMinutes));
 }
