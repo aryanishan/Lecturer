@@ -410,9 +410,19 @@ export default function StudioVideoPlayer({
 
   // Player Keyboard Shortcuts
   useEffect(() => {
+    const isEditableElement = (el) => {
+      if (!el || typeof el !== "object") return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (el.isContentEditable) return true;
+      return Boolean(
+        el.closest?.('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')
+      );
+    };
+
     const onKeyDown = (e) => {
-      const tag = document.activeElement?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.toLowerCase();
 
       if (key === " " || key === "k") {
