@@ -43,6 +43,7 @@ import {
   getLocalDayKey,
 } from "../utils/formatters";
 import BrandMark from "./BrandMark.jsx";
+import RichNotesEditor from "./RichNotesEditor.jsx";
 
 export default function PlaylistStatsPage({ theme, onToggleTheme }) {
   const { playlistId: rawPlaylistId } = useParams();
@@ -234,9 +235,13 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
     setAllProgress(getAllVideoProgress());
   }
 
-  function handleSaveLectureNote() {
+  function handleSaveLectureNote(nextHtml) {
     if (!selectedLecture) return;
-    const updated = setNoteForVideo(playlist.playlistId, selectedLecture.index, noteDraft);
+    const updated = setNoteForVideo(
+      playlist.playlistId,
+      selectedLecture.index,
+      typeof nextHtml === "string" ? nextHtml : noteDraft,
+    );
     setAllNotes(updated);
     setNoteSavedMsg("Note saved!");
     window.setTimeout(() => setNoteSavedMsg(""), 2000);
@@ -624,25 +629,13 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
 
               {/* Lecture Notes Section */}
               <div className="lecture-notes-section">
-                <div className="lecture-subhead">
-                  <h3>
-                    <NotebookPen size={16} /> Lecture Notes
-                  </h3>
-                  {noteSavedMsg && <span className="note-saved-badge">{noteSavedMsg}</span>}
-                </div>
-                <textarea
-                  className="note-textarea"
+                <RichNotesEditor
                   value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  placeholder="Write or update your notes for this lecture..."
+                  resetKey={`${playlist.playlistId}-${selectedLecture.index}`}
+                  onChange={setNoteDraft}
+                  onSave={handleSaveLectureNote}
+                  exportFilename={`lecture-${String(selectedLecture.index + 1).padStart(2, "0")}-notes.md`}
                 />
-                <button
-                  type="button"
-                  className="btn btn-3d-yellow"
-                  onClick={handleSaveLectureNote}
-                >
-                  <Save size={15} /> Save Note
-                </button>
               </div>
             </div>
           )}
