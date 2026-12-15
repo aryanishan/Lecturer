@@ -36,6 +36,7 @@ function sanitizeData(data) {
     notes: input.notes && typeof input.notes === "object" && !Array.isArray(input.notes) ? input.notes : {},
     videoProgress: input.videoProgress && typeof input.videoProgress === "object" && !Array.isArray(input.videoProgress) ? input.videoProgress : {},
     learningLadder: Array.isArray(input.learningLadder) ? [...new Set(input.learningLadder.filter(id => typeof id === "string"))] : [],
+    dailyGoalMinutes: Number.isFinite(Number(input.dailyGoalMinutes)) ? Math.max(5, Math.min(480, Math.round(Number(input.dailyGoalMinutes)))) : 45,
   };
 }
 function publicUser(user) { return { id: user.id, email: user.email }; }
