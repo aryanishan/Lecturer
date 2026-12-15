@@ -3900,6 +3900,41 @@ ul, ol {
   background: var(--bg-surface);
 }
 
+/* Focus Mode: Minimize Chrome, Keep Lecture Player & Notes Side by Side Lit */
+.player-shell.is-focus-split .player-side-rail,
+.player-shell.is-focus-split .player-topbar,
+.player-shell.is-focus-split .watch-heading {
+  display: none;
+}
+
+.player-shell.is-focus-split .cinema-dim-backdrop {
+  background: rgba(8, 8, 7, 0.92);
+}
+
+.player-shell.is-focus-split .player-main {
+  justify-content: center;
+}
+
+.player-shell.is-focus-split .watch-area {
+  width: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+
+.player-shell.is-focus-split .video-stage-wrap {
+  width: 100%;
+  max-width: min(1040px, 100%) !important;
+  margin: 0 auto;
+}
+
+.player-shell.is-focus-split .video-frame-studio {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
 /* Zen Mode: Minimize Side Panels & Top Chrome, Center Video Player, Dim Everything Else */
 .player-shell.is-zen .player-side-rail,
 .player-shell.is-zen .player-side-drawer,
@@ -4778,11 +4813,23 @@ ul, ol {
   font-size: 0.76rem;
 }
 
+.doubt-panel-intro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  color: var(--ink-primary);
+}
+.doubt-panel-intro small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+}
+
 .doubt-form {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 14px;
 }
 
 .doubt-form label {
@@ -4893,6 +4940,14 @@ ul, ol {
     height: auto;
     max-height: 55dvh;
     border-top: var(--line-subtle);
+  }
+  .player-shell.is-focus-split .watch-area {
+    min-height: auto;
+    padding: 18px 14px;
+  }
+  .player-shell.is-focus-split .player-side-drawer {
+    flex: 1;
+    max-height: none;
   }
   .player-side-rail {
     width: 100%;
@@ -5121,7 +5176,8 @@ ul, ol {
 }
 
 .rich-notes-shell.is-compact .rich-editor-surface {
-  min-height: 200px;
+  min-height: 290px;
+  max-height: calc(100dvh - 300px);
 }
 
 .rich-editor-surface:focus {
