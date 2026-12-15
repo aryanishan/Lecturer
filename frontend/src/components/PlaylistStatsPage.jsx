@@ -42,6 +42,7 @@ import {
   getCourseLabel,
   getLocalDayKey,
 } from "../utils/formatters";
+import BrandMark from "./BrandMark.jsx";
 
 export default function PlaylistStatsPage({ theme, onToggleTheme }) {
   const { playlistId: rawPlaylistId } = useParams();
@@ -254,9 +255,7 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
             <ArrowLeft size={17} /> Back to Profile
           </button>
           <a className="topbar-logo" href="/">
-            <div className="logo-play-box">
-              <Play size={15} fill="#000" color="#000" />
-            </div>
+            <BrandMark size={26} />
             <span className="logo-text">StudyShelf</span>
           </a>
         </div>
@@ -312,7 +311,7 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
               </span>
             </div>
 
-            <div className="stats-summary-card accent-yellow">
+            <div className="stats-summary-card accent-amber">
               <span className="metric-label">Duration Taken vs Left</span>
               <strong className="metric-value">
                 {formatHumanDuration(stats.watchedDurationSeconds)}
@@ -325,7 +324,7 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
               </span>
             </div>
 
-            <div className="stats-summary-card accent-blue">
+            <div className="stats-summary-card accent-vermilion">
               <span className="metric-label">Study Sessions</span>
               <strong className="metric-value">{stats.totalSessions}</strong>
               <span className="metric-sub">
@@ -333,7 +332,7 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
               </span>
             </div>
 
-            <div className="stats-summary-card accent-purple">
+            <div className="stats-summary-card accent-graphite">
               <span className="metric-label">Total Study Time</span>
               <strong className="metric-value">
                 {formatHumanDuration(stats.totalTimeSpentSeconds)}
