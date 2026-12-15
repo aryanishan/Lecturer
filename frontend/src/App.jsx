@@ -94,6 +94,8 @@ import CommandPalette from "./components/CommandPalette.jsx";
 import ProfileView from "./components/ProfileView.jsx";
 import PlaylistStatsPage from "./components/PlaylistStatsPage.jsx";
 import StudioVideoPlayer from "./components/StudioVideoPlayer.jsx";
+import RichNotesEditor from "./components/RichNotesEditor.jsx";
+import { noteToPlainText, parseNoteTimestamps, sanitizeNoteHtml } from "./utils/noteFormat";
 
 const cx = (...classes) => classes.filter(Boolean).join(" ");
 const THEME_KEY = "lecture-viewer-theme";
@@ -424,15 +426,28 @@ function HomePage({ theme, onToggleTheme }) {
 
   // Keyboard shortcut for Command Palette (Ctrl/Cmd+K) & quick search (/)
   useEffect(() => {
+    const isEditableTarget = (el) => {
+      if (!el || typeof el !== "object") return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (el.isContentEditable) return true;
+      return Boolean(
+        el.closest?.('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')
+      );
+    };
+
     function handleKeyDown(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsCommandOpen((open) => !open);
       } else if (
         e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
         !isCommandOpen &&
-        document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA"
+        !isEditableTarget(e.target) &&
+        !isEditableTarget(document.activeElement)
       ) {
         e.preventDefault();
         document.getElementById("global-search")?.focus();
@@ -1389,6 +1404,7 @@ function NotesView({ playlists }) {
     const playlistNotes = allNotes[pl.playlistId];
     if (playlistNotes) {
       Object.entries(playlistNotes).forEach(([videoIdx, text]) => {
+        if (!noteToPlainText(text).trim()) return;
         const video = pl.videos[Number(videoIdx)];
         noteEntries.push({
           playlistTitle: pl.playlistTitle,
@@ -1420,7 +1436,10 @@ function NotesView({ playlists }) {
                 <span className="note-card-playlist pill-blue">{entry.playlistTitle}</span>
                 <span className="note-card-video">{entry.videoTitle}</span>
               </div>
-              <p className="note-card-text">{entry.text}</p>
+              <div
+                className="note-card-text note-card-rich"
+                dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(entry.text) }}
+              />
             </div>
           ))}
         </div>
@@ -1828,25 +1847,6 @@ function LectureResults({ playlist, visible, onOpen }) {
   );
 }
 
-function parseNoteTimestamps(text) {
-  const regex = /\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]/g;
-  const matches = [];
-  const seen = new Set();
-  let match;
-  while ((match = regex.exec(text || "")) !== null) {
-    const label = match[0].slice(1, -1);
-    const hours = match[1] ? Number(match[1]) : 0;
-    const mins = Number(match[2]);
-    const secs = Number(match[3]);
-    const total = hours * 3600 + mins * 60 + secs;
-    if (!seen.has(total)) {
-      seen.add(total);
-      matches.push({ label, seconds: total });
-    }
-  }
-  return matches;
-}
-
 /* ═══════════════════════════════════════════════
    PLAYER PAGE
    ═══════════════════════════════════════════════ */
@@ -1871,7 +1871,6 @@ function PlayerPage({ theme, onToggleTheme }) {
     message: "",
   });
   const [noteText, setNoteText] = useState("");
-  const [noteSavedFeedback, setNoteSavedFeedback] = useState("");
   const [videoWatchProgress, setVideoWatchProgress] = useState({
     watchedSeconds: 0,
     duration: 0,
@@ -1954,14 +1953,25 @@ function PlayerPage({ theme, onToggleTheme }) {
   }
 
   useEffect(() => {
+    const isEditableTarget = (el) => {
+      if (!el || typeof el !== "object") return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (el.isContentEditable) return true;
+      return Boolean(
+        el.closest?.('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')
+      );
+    };
+
     function handlePlayerKey(e) {
       if (e.key === "Escape" && dimMode !== "off") {
         setDimMode("off");
         return;
       }
-      if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "TEXTAREA") {
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleFocusDim();
@@ -2079,23 +2089,15 @@ function PlayerPage({ theme, onToggleTheme }) {
     setDoubtText("");
   }
 
-  function handleNoteSave() {
-    setNoteForVideo(playlistId, currentIndex, noteText);
-    setNoteSavedFeedback("Saved");
-    window.setTimeout(() => setNoteSavedFeedback(""), 1800);
+  function handleNoteSave(nextHtml) {
+    setNoteForVideo(playlistId, currentIndex, typeof nextHtml === "string" ? nextHtml : noteText);
   }
 
-  function insertTimestampIntoNote() {
+  function getLiveLectureSeconds() {
     const liveSeconds = Number(playerHandleRef.current?.getCurrentTime?.());
-    const seconds = Number.isFinite(liveSeconds) && liveSeconds >= 0
+    return Number.isFinite(liveSeconds) && liveSeconds >= 0
       ? liveSeconds
       : videoWatchProgress.lastPosition || videoWatchProgress.watchedSeconds || 0;
-    const stamp = `[${formatClockSeconds(seconds)}] `;
-    setNoteText((prev) => {
-      if (!prev.trim()) return stamp;
-      const needsNewline = !prev.endsWith("\n");
-      return `${prev}${needsNewline ? "\n" : ""}${stamp}`;
-    });
   }
 
   function seekPlayerTo(seconds) {
@@ -2197,31 +2199,27 @@ function PlayerPage({ theme, onToggleTheme }) {
         />
       )}
 
-      {/* Persistent Compact Side Panel Rail on Left (2 Options: Lectures & Notes) */}
+      {/* Persistent Compact Icon-Only Side Panel Rail on Left */}
       <nav className="player-side-rail" aria-label="Study workspace side panel">
         <button
           type="button"
           className={cx("side-rail-btn", activePanel === "lectures" && "is-active")}
           onClick={() => handleTogglePanel("lectures")}
-          title="Open Lectures sidebar"
+          title={`Lectures (${videos.length})`}
+          aria-label={`Lectures (${videos.length})`}
           aria-expanded={activePanel === "lectures"}
         >
-          <ListVideo size={18} />
-          <span>Lectures</span>
-          <small>{videos.length}</small>
+          <ListVideo size={20} />
         </button>
         <button
           type="button"
           className={cx("side-rail-btn", activePanel === "notes" && "is-active")}
           onClick={() => handleTogglePanel("notes")}
-          title="Open Notes & Questions sidebar"
+          title="Notes & Questions"
+          aria-label="Notes & Questions"
           aria-expanded={activePanel === "notes"}
         >
-          <NotebookPen size={18} />
-          <span>Notes</span>
-          {(noteText.trim() || bookmarks.length > 0) ? (
-            <small>{bookmarks.length > 0 ? bookmarks.length : "•"}</small>
-          ) : null}
+          <NotebookPen size={20} />
         </button>
       </nav>
 
@@ -2304,47 +2302,18 @@ function PlayerPage({ theme, onToggleTheme }) {
 
           {activePanel === "notes" && (
             <div className="side-drawer-notes-body">
-              {/* Notes Editor */}
+              {/* Rich Notes Editor */}
               <section className="note-area drawer-section">
-                <div className="note-area-head-row">
-                  <div className="note-area-header">
-                    <NotebookPen size={16} />
-                    <strong>Lecture Notes</strong>
-                    {noteSavedFeedback && <span className="note-saved-pill">{noteSavedFeedback}</span>}
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-compact"
-                    onClick={insertTimestampIntoNote}
-                    title="Insert current lecture timestamp into note"
-                  >
-                    <Clock size={12} /> @{formatClockSeconds(videoWatchProgress.lastPosition || videoWatchProgress.watchedSeconds || 0)}
-                  </button>
-                </div>
-                {noteTimestamps.length > 0 && (
-                  <div className="note-timestamps-bar">
-                    <span>Jump:</span>
-                    {noteTimestamps.map((ts) => (
-                      <button
-                        key={ts.seconds}
-                        type="button"
-                        className="note-ts-chip"
-                        onClick={() => seekPlayerTo(ts.seconds)}
-                      >
-                        <Play size={10} fill="currentColor" /> {ts.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <textarea
+                <RichNotesEditor
                   value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
-                  placeholder="Write your notes here... Use @ timestamp or type [10:26] to create clickable jump links."
-                  className="note-textarea drawer-note-textarea"
+                  resetKey={`${playlistId}-${currentIndex}`}
+                  onChange={setNoteText}
+                  onSave={handleNoteSave}
+                  onGetCurrentTime={getLiveLectureSeconds}
+                  onSeekTimestamp={seekPlayerTo}
+                  exportFilename={`lecture-${String(currentIndex + 1).padStart(2, "0")}-notes.md`}
+                  compact
                 />
-                <button type="button" className="btn btn-primary" onClick={handleNoteSave}>
-                  <Save size={14} /> Save Note
-                </button>
               </section>
 
               {/* Pinned Lecture Bookmarks */}
