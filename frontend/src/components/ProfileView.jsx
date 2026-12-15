@@ -236,7 +236,7 @@ export default function ProfileView({
 
       {/* ── Lifetime Overview Metrics ── */}
       <section className="profile-metrics-grid" aria-label="Profile overview statistics">
-        <div className="profile-metric-card accent-pink">
+        <div className="profile-metric-card accent-vermilion">
           <span className="metric-label">Saved Courses</span>
           <strong className="metric-value">{profileSummary.totalCourses}</strong>
           <span className="metric-sub">
@@ -252,7 +252,7 @@ export default function ProfileView({
             {profileSummary.overallCompletionPercent}% complete · {profileSummary.inProgressLectures} active
           </span>
         </div>
-        <div className="profile-metric-card accent-yellow">
+        <div className="profile-metric-card accent-amber">
           <span className="metric-label">Time Taken</span>
           <strong className="metric-value">
             {formatHumanDuration(profileSummary.totalTimeSpentSeconds)}
@@ -261,7 +261,7 @@ export default function ProfileView({
             {profileSummary.totalSessions} study sessions
           </span>
         </div>
-        <div className="profile-metric-card accent-blue">
+        <div className="profile-metric-card accent-graphite">
           <span className="metric-label">Time Left</span>
           <strong className="metric-value">
             {profileSummary.totalDurationSeconds > 0
@@ -274,7 +274,7 @@ export default function ProfileView({
               : "Open stats to load durations"}
           </span>
         </div>
-        <div className="profile-metric-card accent-purple">
+        <div className="profile-metric-card accent-vermilion">
           <span className="metric-label">Active Days</span>
           <strong className="metric-value">{profileSummary.activeStudyDays}</strong>
           <span className="metric-sub">
