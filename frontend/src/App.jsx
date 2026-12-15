@@ -13,6 +13,7 @@ import {
   EllipsisVertical,
   Eye,
   EyeOff,
+  FastForward,
   Flame,
   GripVertical,
   Heart,
@@ -1887,8 +1888,9 @@ function PlayerPage({ theme, onToggleTheme }) {
     return Number.isFinite(saved) && saved >= 50 && saved <= 100 ? saved : 100;
   });
   const [isResizingDrawer, setIsResizingDrawer] = useState(false);
-  const [dimMode, setDimMode] = useState("off"); // "off" | "focus" (lecture+notes) | "cinema" (lecture only)
+  const [dimMode, setDimMode] = useState("off"); // "off" | "focus" (lecture+notes) | "cinema" (lecture only in-place) | "zen" (minimize all + center player + dim rest)
   const isDimmed = dimMode !== "off";
+  const isZen = dimMode === "zen";
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [bookmarks, setBookmarks] = useState([]);
   const [bookmarkLabel, setBookmarkLabel] = useState("");
@@ -1917,6 +1919,10 @@ function PlayerPage({ theme, onToggleTheme }) {
 
   function toggleCinemaDim() {
     setDimMode((prev) => (prev === "cinema" ? "off" : "cinema"));
+  }
+
+  function toggleZenDim() {
+    setDimMode((prev) => (prev === "zen" ? "off" : "zen"));
   }
 
   function handleTogglePanel(panelId) {
@@ -1975,6 +1981,9 @@ function PlayerPage({ theme, onToggleTheme }) {
       if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleFocusDim();
+      } else if (e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        toggleZenDim();
       }
     }
     window.addEventListener("keydown", handlePlayerKey);
@@ -2185,8 +2194,9 @@ function PlayerPage({ theme, onToggleTheme }) {
     <div
       className={cx(
         "player-shell",
-        activePanel && "has-side-drawer",
+        activePanel && !isZen && "has-side-drawer",
         isDimmed && "is-dimmed",
+        isZen && "is-zen",
         isResizingDrawer && "is-resizing",
       )}
     >
@@ -2197,6 +2207,19 @@ function PlayerPage({ theme, onToggleTheme }) {
           onClick={() => setDimMode("off")}
           aria-label="Restore workspace lights"
         />
+      )}
+
+      {isZen && (
+        <button
+          type="button"
+          className="zen-exit-pill"
+          onClick={() => setDimMode("off")}
+          title="Exit Zen Mode (Esc or Z)"
+          aria-label="Exit Zen Mode"
+        >
+          <Minimize2 size={14} />
+          Exit Zen
+        </button>
       )}
 
       {/* Persistent Compact Icon-Only Side Panel Rail on Left */}
@@ -2431,29 +2454,38 @@ function PlayerPage({ theme, onToggleTheme }) {
       <main className="player-main">
         <header className="player-topbar">
           <div className="player-topbar-left">
-            <button type="button" className="back-link" onClick={closePlayer}>
+            <button
+              type="button"
+              className="player-icon-btn"
+              onClick={closePlayer}
+              data-tooltip="Back to Library"
+              data-tooltip-align="start"
+              aria-label="Back to Library"
+            >
               <ArrowLeft size={16} />
-              Library
             </button>
             {hasPlaylistQueue && (
               <div className="player-nav-group">
                 <button
                   type="button"
-                  className="player-ctrl-btn"
+                  className="player-icon-btn"
                   onClick={() => selectVideo(Math.max(0, currentIndex - 1))}
                   disabled={currentIndex === 0}
-                  title="Previous lecture"
+                  data-tooltip="Previous lecture"
+                  data-tooltip-align="start"
+                  aria-label="Previous lecture"
                 >
-                  <SkipBack size={14} /> Prev
+                  <SkipBack size={15} />
                 </button>
                 <button
                   type="button"
-                  className="player-ctrl-btn"
+                  className="player-icon-btn"
                   onClick={() => selectVideo(Math.min(videos.length - 1, currentIndex + 1))}
                   disabled={currentIndex >= videos.length - 1}
-                  title="Next lecture"
+                  data-tooltip="Next lecture"
+                  aria-label="Next lecture"
                 >
-                  Next <SkipForward size={14} />
+                  <SkipForward size={15} />
                 </button>
               </div>
             )}
@@ -2461,8 +2493,10 @@ function PlayerPage({ theme, onToggleTheme }) {
 
           <div className="player-actions">
             {/* Player Size / Resize Control */}
-            <div className="player-resize-control" title="Adjust video player size">
-              <span className="resize-label">Size</span>
+            <div
+              className="player-resize-control"
+              data-tooltip={`Player size: ${playerScale}%`}
+            >
               <input
                 type="range"
                 min="50"
@@ -2477,11 +2511,13 @@ function PlayerPage({ theme, onToggleTheme }) {
             </div>
 
             {/* Pomodoro Focus Timer */}
-            <div className="player-pomo-pill" title="Click time to start/pause focus timer">
+            <div className="player-pomo-pill">
               <button
                 type="button"
                 className={cx("pomo-toggle-btn", pomoRunning && "is-running")}
                 onClick={togglePomodoro}
+                data-tooltip={pomoRunning ? "Pause focus timer" : "Start focus timer"}
+                aria-label={pomoRunning ? "Pause focus timer" : "Start focus timer"}
               >
                 <Timer size={13} />
                 <span>{formatClockSeconds(pomoSecondsLeft)}</span>
@@ -2490,7 +2526,8 @@ function PlayerPage({ theme, onToggleTheme }) {
                 type="button"
                 className="pomo-preset-btn"
                 onClick={cyclePomodoroLength}
-                title="Switch 25m / 50m focus timer"
+                data-tooltip="Switch 25m / 50m timer"
+                aria-label="Switch 25m or 50m timer"
               >
                 {pomoMinutes}m
               </button>
@@ -2499,43 +2536,59 @@ function PlayerPage({ theme, onToggleTheme }) {
             {hasPlaylistQueue && (
               <button
                 type="button"
-                className={cx("player-ctrl-btn", autoAdvance && "is-toggled")}
+                className={cx("player-icon-btn", autoAdvance && "is-toggled")}
                 onClick={() => setAutoAdvance((v) => !v)}
-                title="Automatically advance to next lecture when finished"
+                data-tooltip={autoAdvance ? "Auto-next: On" : "Auto-next: Off"}
+                aria-label={autoAdvance ? "Auto-next: On" : "Auto-next: Off"}
               >
-                Auto-next: {autoAdvance ? "On" : "Off"}
+                <FastForward size={15} />
               </button>
             )}
 
             <button
               type="button"
-              className={cx("player-ctrl-btn", dimMode === "focus" && "is-toggled")}
+              className={cx("player-icon-btn", dimMode === "focus" && "is-toggled")}
               onClick={toggleFocusDim}
-              title="Focus Mode: Keep only lecture & notes lit (F)"
+              data-tooltip={dimMode === "focus" ? "Exit Focus Mode (F)" : "Focus: Lecture & Notes (F)"}
+              aria-label={dimMode === "focus" ? "Exit Focus Mode" : "Focus Mode"}
             >
-              <Lightbulb size={14} />
-              {dimMode === "focus" ? "Exit Focus" : "Focus"}
+              <Lightbulb size={15} />
             </button>
 
             <button
               type="button"
-              className="player-ctrl-btn"
-              onClick={() => navigate(`/stats/${encodeURIComponent(playlistId)}?lecture=${currentIndex}`)}
-              title="Open lecture & playlist stats"
+              className={cx("player-icon-btn", isZen && "is-toggled")}
+              onClick={toggleZenDim}
+              data-tooltip={isZen ? "Exit Zen Mode (Z)" : "Zen: Center player & dim all (Z)"}
+              aria-label={isZen ? "Exit Zen Mode" : "Zen Mode"}
             >
-              <BarChart3 size={14} /> Stats
+              {isZen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            </button>
+
+            <button
+              type="button"
+              className="player-icon-btn"
+              onClick={() => navigate(`/stats/${encodeURIComponent(playlistId)}?lecture=${currentIndex}`)}
+              data-tooltip="Playlist & lecture stats"
+              data-tooltip-align="end"
+              aria-label="Playlist and lecture stats"
+            >
+              <BarChart3 size={15} />
             </button>
 
             <button
               type="button"
               onClick={toggleComplete}
               className={cx(
-                "btn",
-                isCurrentComplete ? "btn-ghost is-done" : "btn-3d-green",
+                "player-icon-btn",
+                "player-complete-btn",
+                isCurrentComplete ? "is-done" : "is-pending",
               )}
+              data-tooltip={isCurrentComplete ? "Completed (click to undo)" : "Mark lecture complete"}
+              data-tooltip-align="end"
+              aria-label={isCurrentComplete ? "Completed (click to undo)" : "Mark lecture complete"}
             >
-              <Check size={15} />
-              {isCurrentComplete ? "Completed" : "Mark complete"}
+              <Check size={16} />
             </button>
 
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -2543,21 +2596,28 @@ function PlayerPage({ theme, onToggleTheme }) {
             <button
               type="button"
               onClick={closePlayer}
-              className="icon-button"
+              className="player-icon-btn"
+              data-tooltip="Close player"
+              data-tooltip-align="end"
               aria-label="Close player"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           </div>
         </header>
 
         <section className="watch-area">
           <div className="watch-heading">
-            <div>
+            <div className="watch-title-block">
               <p className="section-eyebrow">
                 {playlistData.playlistTitle} · LECTURE {String(currentIndex + 1).padStart(2, "0")} OF {String(videos.length).padStart(2, "0")}
               </p>
-              <h2>{currentVideo?.title || "Loading…"}</h2>
+              <div
+                className="watch-title-wrap"
+                data-full-title={currentVideo?.title || ""}
+              >
+                <h2>{currentVideo?.title || "Loading…"}</h2>
+              </div>
             </div>
             <div className="video-watch-progress" aria-label={`Video progress: ${watchedPercent}% watched`}>
               <div className="video-watch-copy">
