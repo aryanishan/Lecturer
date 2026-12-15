@@ -1,4 +1,5 @@
 import { getAuthToken, saveAccountData } from "../services/api";
+import { noteToPlainText, sanitizeNoteHtml } from "./noteFormat";
 
 const CURRENT_PLAYLIST_KEY = "ytPlaylistData";
 const SAVED_PLAYLISTS_KEY = "savedPlaylists";
@@ -91,7 +92,12 @@ export function getNotesForPlaylist(playlistId) { return getAllNotes()[playlistI
 export function setNoteForVideo(playlistId, videoIndex, text) {
   const all = getAllNotes();
   if (!all[playlistId]) all[playlistId] = {};
-  if (text.trim()) { all[playlistId][videoIndex] = text; } else { delete all[playlistId][videoIndex]; }
+  const plain = noteToPlainText(text).trim();
+  if (plain) {
+    all[playlistId][videoIndex] = sanitizeNoteHtml(text);
+  } else {
+    delete all[playlistId][videoIndex];
+  }
   setAllNotes(all);
   return all;
 }
@@ -443,7 +449,7 @@ export function getPlaylistStudyStats(
   const durationPercent = totalDurationSeconds > 0
     ? Math.min(100, Math.round((watchedDurationSeconds / totalDurationSeconds) * 100))
     : completionPercent;
-  const notesCount = lectures.filter((lecture) => Boolean(lecture.note.trim())).length;
+  const notesCount = lectures.filter((lecture) => Boolean(noteToPlainText(lecture.note).trim())).length;
 
   return {
     playlist,
