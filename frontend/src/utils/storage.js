@@ -6,6 +6,7 @@ const SAVED_PLAYLISTS_KEY = "savedPlaylists";
 const COMPLETED_VIDEOS_KEY = "completedVideos";
 const FAVORITES_KEY = "studyshelf-favorites";
 const NOTES_KEY = "studyshelf-notes";
+const NOTES_META_KEY = "studyshelf-notes-meta";
 const VIDEO_PROGRESS_KEY = "studyshelf-video-progress";
 const LEARNING_LADDER_KEY = "studyshelf-learning-ladder";
 const DAILY_GOAL_KEY = "studyshelf-daily-goal";
@@ -87,17 +88,23 @@ export function setLearningLadder(playlistIds) {
 
 /* ─── Notes ─── */
 export function getAllNotes() { return readJson(NOTES_KEY, {}); }
+export function getAllNoteTimestamps() { return readJson(NOTES_META_KEY, {}); }
 export function setAllNotes(notes) { writeJson(NOTES_KEY, notes); syncAccountData(); }
 export function getNotesForPlaylist(playlistId) { return getAllNotes()[playlistId] || {}; }
 export function setNoteForVideo(playlistId, videoIndex, text) {
   const all = getAllNotes();
+  const meta = getAllNoteTimestamps();
   if (!all[playlistId]) all[playlistId] = {};
+  if (!meta[playlistId] || typeof meta[playlistId] !== "object") meta[playlistId] = {};
   const plain = noteToPlainText(text).trim();
   if (plain) {
     all[playlistId][videoIndex] = sanitizeNoteHtml(text);
+    meta[playlistId][videoIndex] = Date.now();
   } else {
     delete all[playlistId][videoIndex];
+    delete meta[playlistId][videoIndex];
   }
+  writeJson(NOTES_META_KEY, meta);
   setAllNotes(all);
   return all;
 }
