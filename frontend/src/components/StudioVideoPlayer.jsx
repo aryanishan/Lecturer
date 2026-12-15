@@ -4,7 +4,6 @@ import {
   Captions,
   HelpCircle,
   Keyboard,
-  Lightbulb,
   Maximize,
   Minimize,
   Pause,
@@ -59,8 +58,6 @@ export default function StudioVideoPlayer({
   bookmarks = [],
   noteTimestamps = [],
   onAddBookmark,
-  isDimmed = false,
-  onToggleDim,
   playerHandleRef,
 }) {
   const containerRef = useRef(null);
@@ -449,9 +446,6 @@ export default function StudioVideoPlayer({
       } else if (key === "p") {
         e.preventDefault();
         handlePinBookmark();
-      } else if (key === "d") {
-        e.preventDefault();
-        onToggleDim?.();
       } else if (key === "c") {
         e.preventDefault();
         toggleFullscreen();
@@ -810,19 +804,6 @@ export default function StudioVideoPlayer({
               <Captions size={15} />
             </button>
 
-            {/* Cinema Lights Dimmer */}
-            {onToggleDim && (
-              <button
-                type="button"
-                className={`deck-icon-btn ${isDimmed ? "is-active" : ""}`}
-                onClick={onToggleDim}
-                title="Dim Workspace Lights (D)"
-                aria-label="Dim workspace lights"
-              >
-                <Lightbulb size={15} />
-              </button>
-            )}
-
             {/* Keyboard Shortcuts Popover */}
             <div className="deck-popover-anchor">
               <button
@@ -846,7 +827,7 @@ export default function StudioVideoPlayer({
                     <li><span>Speed − / +</span><kbd>&lt; / &gt;</kbd></li>
                     <li><span>Pin Bookmark</span><kbd>P</kbd></li>
                     <li><span>Focus Mode</span><kbd>F</kbd></li>
-                    <li><span>Dim Lights</span><kbd>D</kbd></li>
+                    <li><span>Zen Mode</span><kbd>Z</kbd></li>
                     <li><span>Fullscreen</span><kbd>C</kbd></li>
                   </ul>
                 </div>
