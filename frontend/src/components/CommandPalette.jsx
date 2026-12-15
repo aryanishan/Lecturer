@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { getAllNotes } from "../utils/storage";
 import { getCourseLabel } from "../utils/formatters";
+import { noteToPlainText } from "../utils/noteFormat";
 
 export default function CommandPalette({
   isOpen,
@@ -161,12 +162,13 @@ export default function CommandPalette({
       for (const pl of playlists) {
         const plNotes = allNotes[pl.playlistId] || {};
         for (const [idxStr, text] of Object.entries(plNotes)) {
-          if (String(text).toLowerCase().includes(q)) {
+          const plain = noteToPlainText(text);
+          if (plain.toLowerCase().includes(q)) {
             const idx = Number(idxStr);
             results.push({
               id: `note-${pl.playlistId}-${idx}`,
               group: "Notes",
-              title: String(text).slice(0, 72) + (String(text).length > 72 ? "…" : ""),
+              title: plain.slice(0, 72) + (plain.length > 72 ? "…" : ""),
               meta: `${pl.playlistTitle} · ${pl.videos?.[idx]?.title || `Lecture ${idx + 1}`}`,
               badge: "NOTE",
               icon: NotebookPen,
