@@ -6,7 +6,6 @@ import {
   Bookmark,
   Check,
   ChevronDown,
-  ChevronUp,
   CircleHelp,
   Clock,
   Compass,
@@ -1865,7 +1864,6 @@ function PlayerPage({ theme, onToggleTheme }) {
   const [completedData, setCompletedData] = useState(() =>
     getCompletedDataSafe(),
   );
-  const [isDoubtOpen, setIsDoubtOpen] = useState(false);
   const [doubtText, setDoubtText] = useState("");
   const [doubtResponse, setDoubtResponse] = useState({
     tone: "muted",
@@ -1878,7 +1876,7 @@ function PlayerPage({ theme, onToggleTheme }) {
   });
   const [videoDurations, setVideoDurations] = useState({});
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [activePanel, setActivePanel] = useState(null); // null | "lectures" | "notes"
+  const [activePanel, setActivePanel] = useState(null); // null | "lectures" | "notes" | "bookmarks" | "questions"
   const [drawerWidth, setDrawerWidth] = useState(() => {
     const saved = Number(window.localStorage.getItem("studyshelf-drawer-width"));
     return Number.isFinite(saved) && saved >= 280 && saved <= 640 ? saved : 370;
@@ -1888,8 +1886,9 @@ function PlayerPage({ theme, onToggleTheme }) {
     return Number.isFinite(saved) && saved >= 50 && saved <= 100 ? saved : 100;
   });
   const [isResizingDrawer, setIsResizingDrawer] = useState(false);
-  const [dimMode, setDimMode] = useState("off"); // "off" | "focus" (lecture+notes) | "cinema" (lecture only in-place) | "zen" (minimize all + center player + dim rest)
+  const [dimMode, setDimMode] = useState("off"); // "off" | "focus" (minimize chrome, lecture+notes side by side) | "zen" (minimize all + center lecture only)
   const isDimmed = dimMode !== "off";
+  const isFocusSplit = dimMode === "focus";
   const isZen = dimMode === "zen";
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [bookmarks, setBookmarks] = useState([]);
@@ -1912,13 +1911,11 @@ function PlayerPage({ theme, onToggleTheme }) {
   function toggleFocusDim() {
     setDimMode((prev) => {
       const next = prev === "focus" ? "off" : "focus";
-      if (next === "focus") setActivePanel("notes");
+      if (next === "focus") {
+        setActivePanel((panel) => panel || "notes");
+      }
       return next;
     });
-  }
-
-  function toggleCinemaDim() {
-    setDimMode((prev) => (prev === "cinema" ? "off" : "cinema"));
   }
 
   function toggleZenDim() {
@@ -2196,6 +2193,7 @@ function PlayerPage({ theme, onToggleTheme }) {
         "player-shell",
         activePanel && !isZen && "has-side-drawer",
         isDimmed && "is-dimmed",
+        isFocusSplit && "is-focus-split",
         isZen && "is-zen",
         isResizingDrawer && "is-resizing",
       )}
@@ -2209,16 +2207,16 @@ function PlayerPage({ theme, onToggleTheme }) {
         />
       )}
 
-      {isZen && (
+      {(isZen || isFocusSplit) && (
         <button
           type="button"
           className="zen-exit-pill"
           onClick={() => setDimMode("off")}
-          title="Exit Zen Mode (Esc or Z)"
-          aria-label="Exit Zen Mode"
+          title={isZen ? "Exit Zen Mode (Esc or Z)" : "Exit Focus Mode (Esc or F)"}
+          aria-label={isZen ? "Exit Zen Mode" : "Exit Focus Mode"}
         >
           <Minimize2 size={14} />
-          Exit Zen
+          {isZen ? "Exit Zen" : "Exit Focus"}
         </button>
       )}
 
@@ -2238,39 +2236,72 @@ function PlayerPage({ theme, onToggleTheme }) {
           type="button"
           className={cx("side-rail-btn", activePanel === "notes" && "is-active")}
           onClick={() => handleTogglePanel("notes")}
-          title="Notes & Questions"
-          aria-label="Notes & Questions"
+          title="Lecture Notes"
+          aria-label="Lecture Notes"
           aria-expanded={activePanel === "notes"}
         >
           <NotebookPen size={20} />
         </button>
+        <button
+          type="button"
+          className={cx("side-rail-btn", activePanel === "bookmarks" && "is-active")}
+          onClick={() => handleTogglePanel("bookmarks")}
+          title={`Pinned Moments (${bookmarks.length})`}
+          aria-label={`Pinned Moments (${bookmarks.length})`}
+          aria-expanded={activePanel === "bookmarks"}
+        >
+          <Bookmark size={20} />
+        </button>
+        <button
+          type="button"
+          className={cx("side-rail-btn", activePanel === "questions" && "is-active")}
+          onClick={() => handleTogglePanel("questions")}
+          title="Ask / Track a Question"
+          aria-label="Ask / Track a Question"
+          aria-expanded={activePanel === "questions"}
+        >
+          <CircleHelp size={20} />
+        </button>
       </nav>
 
-      {/* Collapsible Side Panel Drawer (Lectures OR Notes + Questions) */}
+      {/* Collapsible Side Panel Drawer (Lectures | Notes | Pinned Moments | Questions) */}
       {activePanel && (
         <aside
           className={cx(
             "player-side-drawer",
-            activePanel === "notes" ? "is-notes" : "is-lectures",
-            dimMode === "focus" && activePanel === "notes" && "is-spotlight",
+            activePanel === "lectures" ? "is-lectures" : "is-notes",
+            isFocusSplit && "is-spotlight",
           )}
           style={{ width: `${drawerWidth}px` }}
         >
           <div className="side-drawer-head">
             <div>
               <p className="section-eyebrow">
-                {activePanel === "lectures" ? "COURSE QUEUE" : "STUDY NOTES & Q&A"}
+                {activePanel === "lectures"
+                  ? "COURSE QUEUE"
+                  : activePanel === "notes"
+                    ? "LECTURE NOTES"
+                    : activePanel === "bookmarks"
+                      ? "TIMELINE BOOKMARKS"
+                      : "DOUBT TRACKER"}
               </p>
               <h3>
                 {activePanel === "lectures"
                   ? playlistData.playlistTitle
-                  : `Lecture ${String(currentIndex + 1).padStart(2, "0")} Notes`}
+                  : activePanel === "notes"
+                    ? `Lecture ${String(currentIndex + 1).padStart(2, "0")} Notes`
+                    : activePanel === "bookmarks"
+                      ? `Pinned Moments (${bookmarks.length})`
+                      : "Ask / Track a Question"}
               </h3>
             </div>
             <button
               type="button"
               className="icon-button"
-              onClick={() => setActivePanel(null)}
+              onClick={() => {
+                setActivePanel(null);
+                if (isFocusSplit) setDimMode("off");
+              }}
               aria-label="Collapse side panel"
               title="Close panel"
             >
@@ -2338,7 +2369,11 @@ function PlayerPage({ theme, onToggleTheme }) {
                   compact
                 />
               </section>
+            </div>
+          )}
 
+          {activePanel === "bookmarks" && (
+            <div className="side-drawer-notes-body">
               {/* Pinned Lecture Bookmarks */}
               <section className="bookmarks-strip-card drawer-section">
                 <div className="bookmarks-strip-head">
@@ -2395,42 +2430,37 @@ function PlayerPage({ theme, onToggleTheme }) {
                   </p>
                 )}
               </section>
+            </div>
+          )}
 
+          {activePanel === "questions" && (
+            <div className="side-drawer-notes-body">
               {/* Ask / Track a Question */}
               <section className="doubt-area drawer-section">
-                <button
-                  type="button"
-                  onClick={() => setIsDoubtOpen((open) => !open)}
-                  className="doubt-toggle"
-                >
-                  <span>
-                    <CircleHelp size={16} />
-                    <span>
-                      <strong>Ask / Track a Question</strong>
-                      <small>Keep a doubt to revisit later</small>
-                    </span>
-                  </span>
-                  {isDoubtOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                </button>
-                {isDoubtOpen && (
-                  <div className="doubt-form">
-                    <label htmlFor="doubt">Your question</label>
-                    <textarea
-                      id="doubt"
-                      value={doubtText}
-                      onChange={(event) => setDoubtText(event.target.value)}
-                      placeholder="What would you like to revisit?"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleDoubtSubmit}
-                      className="btn btn-primary"
-                    >
-                      <Send size={14} /> Save question
-                    </button>
-                    {doubtResponse.message && <StatusMessage status={doubtResponse} />}
+                <div className="doubt-panel-intro">
+                  <CircleHelp size={16} />
+                  <div>
+                    <strong>Ask / Track a Question</strong>
+                    <small>Keep a doubt to revisit later</small>
                   </div>
-                )}
+                </div>
+                <div className="doubt-form">
+                  <label htmlFor="doubt">Your question</label>
+                  <textarea
+                    id="doubt"
+                    value={doubtText}
+                    onChange={(event) => setDoubtText(event.target.value)}
+                    placeholder="What would you like to revisit?"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleDoubtSubmit}
+                    className="btn btn-primary"
+                  >
+                    <Send size={14} /> Save question
+                  </button>
+                  {doubtResponse.message && <StatusMessage status={doubtResponse} />}
+                </div>
               </section>
             </div>
           )}
@@ -2440,7 +2470,7 @@ function PlayerPage({ theme, onToggleTheme }) {
       {/* Draggable Split Resizer between Side Drawer and Video Stage */}
       {activePanel && (
         <div
-          className={cx("player-split-resizer", dimMode === "focus" && activePanel === "notes" && "is-spotlight")}
+          className={cx("player-split-resizer", isFocusSplit && "is-spotlight")}
           onPointerDown={startDrawerResize}
           role="separator"
           aria-orientation="vertical"
@@ -2549,7 +2579,7 @@ function PlayerPage({ theme, onToggleTheme }) {
               type="button"
               className={cx("player-icon-btn", dimMode === "focus" && "is-toggled")}
               onClick={toggleFocusDim}
-              data-tooltip={dimMode === "focus" ? "Exit Focus Mode (F)" : "Focus: Lecture & Notes (F)"}
+              data-tooltip={dimMode === "focus" ? "Exit Focus Mode (F)" : "Focus: Player & active panel (F)"}
               aria-label={dimMode === "focus" ? "Exit Focus Mode" : "Focus Mode"}
             >
               <Lightbulb size={15} />
@@ -2648,8 +2678,6 @@ function PlayerPage({ theme, onToggleTheme }) {
                   bookmarks={bookmarks}
                   noteTimestamps={noteTimestamps}
                   onAddBookmark={(sec) => handleAddBookmark(sec)}
-                  isDimmed={dimMode === "cinema"}
-                  onToggleDim={toggleCinemaDim}
                   playerHandleRef={playerHandleRef}
                 />
               )}
