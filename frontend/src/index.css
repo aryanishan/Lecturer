@@ -1910,15 +1910,87 @@ ul, ol {
   font-size: 0.86rem;
 }
 
-/* Notes Grid */
+/* Notes List (Playlist-wise & Lecture-wise Vertical Lists) */
 .notes-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notes-playlist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
+  width: 100%;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: var(--line-subtle);
+  box-shadow: var(--shadow-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.notes-playlist-row:hover {
+  border: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.notes-playlist-name {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  min-width: 0;
+}
+
+.notes-playlist-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.notes-drill-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.notes-header-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.notes-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.notes-drill-title h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.2;
 }
 
 .note-card {
-  padding: 18px;
+  width: 100%;
+  padding: 18px 20px;
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: var(--line-subtle);
@@ -1926,6 +1998,37 @@ ul, ol {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.note-lecture-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: var(--line-subtle);
+}
+
+.note-lecture-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.note-lecture-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .note-card-header {
@@ -1949,13 +2052,19 @@ ul, ol {
   font-family: var(--font-display);
   font-size: 0.96rem;
   font-weight: 700;
+  color: var(--ink-primary);
 }
 
 .note-card-text {
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   color: var(--ink-secondary);
   white-space: pre-wrap;
-  line-height: 1.55;
+  line-height: 1.58;
+}
+
+.note-card-text.note-card-rich {
+  white-space: normal;
+  word-break: break-word;
 }
 
 /* Progress View */
@@ -5037,9 +5146,11 @@ ul, ol {
     justify-content: center;
   }
   .playlist-cards,
-  .profile-course-list,
-  .notes-list {
+  .profile-course-list {
     grid-template-columns: 1fr;
+  }
+  .note-lecture-row-head {
+    flex-wrap: wrap;
   }
   .progress-overview {
     grid-template-columns: 1fr;
@@ -5131,23 +5242,35 @@ ul, ol {
   background: rgba(128, 122, 110, 0.25);
 }
 
-.rt-highlight-wrap {
-  position: relative;
+.rt-highlighter-btn {
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 2px;
 }
 
-.rt-highlight-menu {
-  position: absolute;
-  top: 34px;
-  left: 0;
-  z-index: 30;
+.rt-hl-indicator {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  display: block;
+}
+
+.rt-marker-bar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-recessed);
+  border: 1px solid rgba(208, 63, 30, 0.25);
+}
+
+.rt-marker-swatches {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  border: var(--line-strong);
-  box-shadow: var(--shadow-md);
 }
 
 .rt-swatch-btn {
@@ -5155,10 +5278,55 @@ ul, ol {
   height: 20px;
   border-radius: 50%;
   border: 1.5px solid rgba(20, 19, 17, 0.25);
-  transition: transform 0.12s ease;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 .rt-swatch-btn:hover {
   transform: scale(1.16);
+}
+.rt-swatch-btn.is-selected {
+  transform: scale(1.12);
+  border-color: var(--ink-primary);
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--ink-primary);
+}
+
+.rt-marker-hint {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.rt-marker-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: var(--line-subtle);
+  background: var(--bg-surface);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.rt-marker-done:hover {
+  color: var(--ink-primary);
+  border: var(--line-strong);
+}
+
+/* Custom Highlighter Marker Cursors when Marker Mode is active */
+.rich-editor-surface.is-marker-mode.marker-hl-yellow {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M16.5 3.5l4 4L9 19H5v-4L16.5 3.5z' fill='%23f6d76b' stroke='%23171614' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M3 21h5' stroke='%23171614' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 3 21, text;
+}
+.rich-editor-surface.is-marker-mode.marker-hl-green {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M16.5 3.5l4 4L9 19H5v-4L16.5 3.5z' fill='%237ad9ab' stroke='%23171614' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M3 21h5' stroke='%23171614' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 3 21, text;
+}
+.rich-editor-surface.is-marker-mode.marker-hl-pink {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M16.5 3.5l4 4L9 19H5v-4L16.5 3.5z' fill='%23f59d91' stroke='%23171614' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M3 21h5' stroke='%23171614' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 3 21, text;
+}
+.rich-editor-surface.is-marker-mode.marker-eraser {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M16 4l4 4-9 9H6l-3-3 13-10z' fill='%23f6f3ec' stroke='%23171614' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M3 21h10' stroke='%23171614' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 3 20, text;
 }
 
 .rich-editor-surface {
