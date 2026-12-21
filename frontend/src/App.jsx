@@ -567,8 +567,15 @@ function HomePage({ theme, onToggleTheme }) {
     });
   }
 
+  function openPlayerTab(playlist, index) {
+    if (playlist) setCurrentPlaylist(playlist);
+    const params = new URLSearchParams({ index: String(index) });
+    if (playlist?.playlistId) params.set("playlist", playlist.playlistId);
+    window.open(`/player?${params.toString()}`, "_blank", "noopener,noreferrer");
+  }
+
   function openLecture(index) {
-    window.open(`/player?index=${index}`, "_blank", "noopener,noreferrer");
+    openPlayerTab(currentPlaylist, index);
   }
 
   function openSavedPlaylist(playlist) {
@@ -595,7 +602,7 @@ function HomePage({ theme, onToggleTheme }) {
         if (!completedSet.has(i)) { resumeIndex = i; break; }
       }
     }
-    window.open(`/player?index=${resumeIndex}`, "_blank", "noopener,noreferrer");
+    openPlayerTab(playlist, resumeIndex);
   }
 
   function deleteSavedPlaylist(playlistId) {
@@ -672,8 +679,7 @@ function HomePage({ theme, onToggleTheme }) {
       : "Load Playlist";
 
   function openLectureInPlaylist(playlist, index) {
-    setCurrentPlaylist(playlist);
-    window.open(`/player?index=${index}`, "_blank", "noopener,noreferrer");
+    openPlayerTab(playlist, index);
   }
 
   function openPlaylistStats(playlistId, lectureIndex) {
@@ -887,10 +893,7 @@ function HomePage({ theme, onToggleTheme }) {
           {activeNav === "notes" && (
             <NotesView
               playlists={savedPlaylists}
-              onOpenLecture={(playlist, videoIdx) => {
-                setCurrentPlaylist(playlist);
-                window.open(`/player?index=${videoIdx}`, "_blank", "noopener,noreferrer");
-              }}
+              onOpenLecture={openLectureInPlaylist}
             />
           )}
           {activeNav === "progress" && (
@@ -1993,7 +1996,16 @@ function LectureResults({ playlist, visible, onOpen }) {
 function PlayerPage({ theme, onToggleTheme }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const playlistData = useMemo(() => getCurrentPlaylist(), []);
+  const requestedPlaylistId = searchParams.get("playlist");
+  const playlistData = useMemo(() => {
+    if (requestedPlaylistId) {
+      const fromSaved = getSavedPlaylists().find((p) => p.playlistId === requestedPlaylistId);
+      if (fromSaved) return fromSaved;
+      const current = getCurrentPlaylist();
+      if (current?.playlistId === requestedPlaylistId) return current;
+    }
+    return getCurrentPlaylist();
+  }, [requestedPlaylistId]);
   const videos = playlistData?.videos || [];
   const playlistId = playlistData?.playlistId;
   const playerHandleRef = useRef(null);
@@ -2199,7 +2211,9 @@ function PlayerPage({ theme, onToggleTheme }) {
 
   function selectVideo(index) {
     setCurrentIndex(index);
-    setSearchParams({ index: String(index) });
+    setSearchParams(
+      playlistId ? { playlist: playlistId, index: String(index) } : { index: String(index) },
+    );
   }
 
   function toggleComplete() {
