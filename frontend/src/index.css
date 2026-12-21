@@ -4261,6 +4261,22 @@ ul, ol {
   display: block;
 }
 
+.studio-error-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(17, 16, 15, 0.92);
+  color: #faf7f0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
 .studio-click-layer {
   position: absolute;
   inset: 0;
