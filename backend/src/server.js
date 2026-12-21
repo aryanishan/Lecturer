@@ -81,7 +81,7 @@ app.use(cors({
   },
   credentials: true,
 }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "10mb" }));
 
 /* ─── Routes ─── */
 app.get("/api/health", (_request, response) => response.json({ ok: true }));
