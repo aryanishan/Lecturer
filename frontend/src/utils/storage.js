@@ -576,9 +576,12 @@ export function getStudyTelemetry(playlists = []) {
 /* ─── Data sync ─── */
 export function getLocalData() { return { currentPlaylist: getCurrentPlaylist(), savedPlaylists: getSavedPlaylists(), completedVideos: getCompletedDataSafe(), favorites: getFavorites(), notes: getAllNotes(), videoProgress: readJson(VIDEO_PROGRESS_KEY, {}), learningLadder: getLearningLadder(), dailyGoalMinutes: getDailyGoalMinutes() }; }
 export function hasLocalData(data) { return Boolean(data?.currentPlaylist || data?.savedPlaylists?.length || Object.keys(data?.completedVideos || {}).length); }
-export function hydrateLocalData(data) {
-  writeJson(CURRENT_PLAYLIST_KEY, data?.currentPlaylist || null);
-  writeJson(SAVED_PLAYLISTS_KEY, data?.savedPlaylists || []);
+export function hydrateLocalData(data, options = {}) {
+  const preserveCurrent = options?.preserveCurrentPlaylist && Boolean(getCurrentPlaylist());
+  if (!preserveCurrent) {
+    writeJson(CURRENT_PLAYLIST_KEY, data?.currentPlaylist || null);
+  }
+  if (Array.isArray(data?.savedPlaylists)) writeJson(SAVED_PLAYLISTS_KEY, data.savedPlaylists);
   writeJson(COMPLETED_VIDEOS_KEY, data?.completedVideos || {});
   if (data?.favorites) writeJson(FAVORITES_KEY, data.favorites);
   if (data?.notes) writeJson(NOTES_KEY, data.notes);
