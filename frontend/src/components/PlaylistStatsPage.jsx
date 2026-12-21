@@ -210,7 +210,7 @@ export default function PlaylistStatsPage({ theme, onToggleTheme }) {
   function openInPlayer(index) {
     setCurrentPlaylist(playlist);
     const params = new URLSearchParams({ playlist: playlist.playlistId, index: String(index) });
-    window.open(`/player?${params.toString()}`, "_blank", "noopener,noreferrer");
+    navigate(`/player?${params.toString()}`);
   }
 
   function handleToggleLectureComplete(lecture) {
