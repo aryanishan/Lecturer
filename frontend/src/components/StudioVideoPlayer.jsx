@@ -90,6 +90,7 @@ export default function StudioVideoPlayer({
   const [loopB, setLoopB] = useState(null);
   const [activePopover, setActivePopover] = useState(null); // "speed" | "shortcuts" | null
   const [seekFeedback, setSeekFeedback] = useState(null); // { label, side }
+  const [playerError, setPlayerError] = useState("");
   const feedbackTimerRef = useRef(null);
 
   loopRef.current = { a: loopA, b: loopB };
@@ -128,6 +129,7 @@ export default function StudioVideoPlayer({
     setLoopA(null);
     setLoopB(null);
     setActivePopover(null);
+    setPlayerError("");
   }, [video.videoId]);
 
   // Initialize YouTube IFrame Player (chromeless: controls=0)
@@ -143,9 +145,23 @@ export default function StudioVideoPlayer({
       cur: Number(player?.getCurrentTime?.()) || 0,
     });
 
+    const applyIframeReferrer = (targetPlayer) => {
+      try {
+        const iframe = targetPlayer?.getIframe?.();
+        if (iframe) {
+          iframe.referrerPolicy = "strict-origin-when-cross-origin";
+          iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+        }
+      } catch {
+        // Ignore cross-origin frame quirks
+      }
+    };
+
     const handleReady = () => {
       if (isDisposed) return;
+      applyIframeReferrer(player);
       setIsReady(true);
+      setPlayerError("");
       try {
         const rates = player?.getAvailablePlaybackRates?.();
         if (Array.isArray(rates) && rates.length > 0) {
@@ -231,10 +247,13 @@ export default function StudioVideoPlayer({
           Number.isFinite(startSeconds) && startSeconds >= 1 ? Math.floor(startSeconds) : undefined;
         player = new YT.Player(mountRef.current, {
           videoId: video.videoId,
+          host: "https://www.youtube.com",
           playerVars: {
             autoplay: 1,
             controls: 0,
             disablekb: 1,
+            enablejsapi: 1,
+            origin: window.location.origin,
             modestbranding: 1,
             iv_load_policy: 3,
             rel: 0,
@@ -244,6 +263,18 @@ export default function StudioVideoPlayer({
           },
           events: {
             onReady: handleReady,
+            onError: (event) => {
+              const code = Number(event?.data);
+              if (code === 153) {
+                setPlayerError("YouTube blocked embed playback (Error 153: missing site referrer).");
+              } else if (code === 101 || code === 150) {
+                setPlayerError("The video owner disabled embedded playback on external websites.");
+              } else if (code === 100) {
+                setPlayerError("This lecture video is unavailable or private on YouTube.");
+              } else {
+                setPlayerError(`YouTube player failed to load (Error ${code || "unknown"}).`);
+              }
+            },
             onStateChange: (event) => {
               if (event.data === YT.PlayerState.PLAYING) startLoop();
               if (event.data === YT.PlayerState.PAUSED) stopLoop();
@@ -254,10 +285,15 @@ export default function StudioVideoPlayer({
             },
           },
         });
+        applyIframeReferrer(player);
         playerRef.current = player;
         if (playerHandleRef) playerHandleRef.current = player;
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!isDisposed) {
+          setPlayerError("Unable to load the YouTube player script. Check ad blockers or network access.");
+        }
+      });
 
     return () => {
       window.removeEventListener("pagehide", handlePageHide);
@@ -534,6 +570,20 @@ export default function StudioVideoPlayer({
       {/* Video Viewport */}
       <div className="studio-viewport">
         <div ref={mountRef} className="youtube-player-host" title={video.title} />
+
+        {playerError && (
+          <div className="studio-error-banner" role="alert">
+            <p>{playerError}</p>
+            <a
+              href={`https://www.youtube.com/watch?v=${video.videoId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary btn-compact"
+            >
+              Watch on YouTube
+            </a>
+          </div>
+        )}
 
         {/* Interactive Overlay Layer — shields YouTube's default pause clutter once started */}
         <div
