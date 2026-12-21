@@ -571,7 +571,7 @@ function HomePage({ theme, onToggleTheme }) {
     if (playlist) setCurrentPlaylist(playlist);
     const params = new URLSearchParams({ index: String(index) });
     if (playlist?.playlistId) params.set("playlist", playlist.playlistId);
-    window.open(`/player?${params.toString()}`, "_blank", "noopener,noreferrer");
+    navigate(`/player?${params.toString()}`);
   }
 
   function openLecture(index) {
@@ -2337,8 +2337,7 @@ function PlayerPage({ theme, onToggleTheme }) {
   }
 
   function closePlayer() {
-    window.close();
-    window.setTimeout(() => navigate("/"), 150);
+    navigate("/");
   }
 
   return (
