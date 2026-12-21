@@ -7,7 +7,11 @@ async function request(path, options = {}) {
   const token = getAuthToken();
   const response = await fetch(`${API_URL}${path}`, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || "Request failed.");
+  if (!response.ok) {
+    const err = new Error(body.message || "Request failed.");
+    err.status = response.status;
+    throw err;
+  }
   return body;
 }
 export function registerAccount(credentials) { return request("/auth/register", { method: "POST", body: JSON.stringify(credentials) }); }
