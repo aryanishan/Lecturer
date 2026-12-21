@@ -587,7 +587,7 @@ export default function StudioVideoPlayer({
 
         {/* Interactive Overlay Layer — shields YouTube's default pause clutter once started */}
         <div
-          className={`studio-click-layer ${!hasStarted && isReady ? "is-prestart" : ""}`}
+          className={`studio-click-layer ${!hasStarted ? "is-prestart" : ""}`}
           onClick={handleSurfaceClick}
           role="presentation"
         >
