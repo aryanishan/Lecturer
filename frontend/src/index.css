@@ -4706,6 +4706,14 @@ ul, ol {
   border-color: transparent;
 }
 
+.speed-custom-note {
+  margin-top: 7px;
+  font-size: 0.65rem;
+  line-height: 1.35;
+  color: #a8a296;
+  text-align: center;
+}
+
 .speed-popover-eta {
   margin-top: 9px;
   font-family: var(--font-mono);
