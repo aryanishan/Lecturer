@@ -93,6 +93,11 @@ export default function StudioVideoPlayer({
   const [playerError, setPlayerError] = useState("");
   const feedbackTimerRef = useRef(null);
 
+  const normalRates = useMemo(() => {
+    const filtered = availableRates.filter((r) => r > 0 && r <= 2);
+    return filtered.length > 0 ? filtered : DEFAULT_SPEEDS;
+  }, [availableRates]);
+
   loopRef.current = { a: loopA, b: loopB };
 
   function showFeedback(label, side = "center") {
@@ -432,13 +437,17 @@ export default function StudioVideoPlayer({
     showFeedback(`Pinned @ ${formatClockSeconds(cur)}`, "center");
   }
 
+  function applyPlaybackSpeed(rate, { closePopover = false } = {}) {
+    onPlaybackRateChange?.(rate);
+    showFeedback(`${rate}x speed`, "center");
+    if (closePopover) setActivePopover(null);
+  }
+
   function stepSpeed(direction) {
-    const idx = availableRates.indexOf(playbackRate);
-    const currentIdx = idx >= 0 ? idx : availableRates.findIndex((r) => r >= playbackRate);
-    const nextIdx = Math.max(0, Math.min(availableRates.length - 1, (currentIdx >= 0 ? currentIdx : 3) + direction));
-    const nextRate = availableRates[nextIdx];
-    onPlaybackRateChange?.(nextRate);
-    showFeedback(`${nextRate}x speed`, "center");
+    const idx = normalRates.indexOf(playbackRate);
+    const currentIdx = idx >= 0 ? idx : normalRates.findIndex((r) => r >= playbackRate);
+    const nextIdx = Math.max(0, Math.min(normalRates.length - 1, (currentIdx >= 0 ? currentIdx : 3) + direction));
+    applyPlaybackSpeed(normalRates[nextIdx]);
   }
 
   // Player Keyboard Shortcuts
@@ -793,15 +802,12 @@ export default function StudioVideoPlayer({
                     </div>
                   </div>
                   <div className="speed-grid">
-                    {availableRates.map((rate) => (
+                    {normalRates.map((rate) => (
                       <button
                         key={rate}
                         type="button"
                         className={`speed-grid-btn ${playbackRate === rate ? "is-active" : ""}`}
-                        onClick={() => {
-                          onPlaybackRateChange?.(rate);
-                          setActivePopover(null);
-                        }}
+                        onClick={() => applyPlaybackSpeed(rate, { closePopover: true })}
                       >
                         {rate}x
                       </button>
@@ -812,6 +818,9 @@ export default function StudioVideoPlayer({
                       Finishes in {formatHumanDuration(remainingRealSeconds)} at {playbackRate}x
                     </p>
                   )}
+                  <p className="speed-custom-note">
+                    YouTube embeds support 0.25x–2x natively.
+                  </p>
                 </div>
               )}
             </div>
